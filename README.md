@@ -1,0 +1,15 @@
+# Okayama & Naoshima, 27–30 Dec 2026
+
+Trip map: Haneda → Okayama by Shinkansen, a day in Okayama, then one night on Naoshima. It also has every Jalan stay with a room for 2 adults on the nights of 27, 28 or 29 Dec in central Okayama, Kurashiki, by Uno port and on Naoshima.
+
+**Live map:** https://mk0x9.github.io/naoshima-december/
+
+- **Plan tab:** day-by-day timetable, opening days and costs per person. "Show on map" zooms to the day; "Stays for this night" switches to the Stays tab with that night's filters.
+- **Stays tab:** pins show the cheapest price per night for the room (2 adults). Grey "Full" pins are Naoshima stays with no rooms on Jalan for these dates. Hover a pin for a summary, or click it for every plan with Jalan booking links.
+- Train and ferry times come from Jorudan and Shikoku Kisen, and opening days from Benesse Art Site, Okayama Castle and Korakuen. All were checked on 13–14 Dec 2026.
+- Stays and prices were collected from jalan.net on 13 Dec 2026 and change quickly, so check Jalan before booking. The English summaries were written by an LLM from the Jalan text.
+- Shinkansen and Uno Line routes are drawn station to station, so they are approximate.
+
+Files: `index.html`, `app.js` and `style.css` make up the static [Leaflet](https://leafletjs.com) page. `trip.js` holds the plan, routes and sights, and `stays.js` the generated stay data.
+
+Map data © OpenStreetMap contributors. Photos and listing text © their owners on jalan.net.
