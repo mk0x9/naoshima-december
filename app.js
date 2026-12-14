@@ -4,9 +4,10 @@
   const DATA = window.STAYS || [];
   const STATIONS = window.HUBS || [];
   const IMG_BASE = window.IMG_BASE || "";
-  // Naoshima stays found on Google Hotels and Trip.com (naoshima.js). Ones also on Jalan are attached to the Jalan stay as r.ext.
+  // Naoshima stays found on Google Hotels and Trip.com (naoshima.js). Ones also on Jalan are attached to the Jalan stay as r.ext,
+  // except when Jalan is full on every night: then the other-sites pin replaces the Jalan pin (r.byNao), since it may have rooms.
   const NAO = window.NAO || [];
-  for (const n of NAO) { const r = n.jalan && DATA.find((x) => x.id === n.jalan && x.lat != null); if (r) r.ext = n; }
+  for (const n of NAO) { const r = n.jalan && DATA.find((x) => x.id === n.jalan && x.lat != null); if (r) { if (r.full) r.byNao = n; else r.ext = n; } }
   const NAO_PINS = NAO.filter((n) => n.lat != null && !DATA.some((x) => x.ext === n));
   const byId = (id) => DATA.find((x) => x.id === id) || NAO.find((x) => x.id === id);
   // p.avg: [27+28 two-night average, Sun 27, Mon 28, Tue 29] (null when not available).
@@ -125,10 +126,10 @@
   const trip = L.layerGroup().addTo(map);
   const naoLayer = L.markerClusterGroup({ maxClusterRadius: 34, showCoverageOnHover: false, spiderfyOnMaxZoom: true, disableClusteringAtZoom: 16,
     iconCreateFunction: (c) => L.divIcon({ className: "cl-wrap", iconSize: [36, 36],
-      html: ((f) => `<div class="cl nao-cl${f ? "" : " none"}"><b>${c.getChildCount()}</b><span>${f ? f + " free" : "full"}</span></div>`)(c.getAllChildMarkers().filter((m) => m.nao.avail === "yes").length) }) }).addTo(map);
+      html: ((f) => `<div class="cl nao-cl${f ? "" : " none"}"><b>${c.getChildCount()}</b><span>${f ? f + " free" : "full"}</span></div>`)(c.getAllChildMarkers().filter((m) => naoAvail(m.nao) === "yes").length) }) }).addTo(map);
   L.control.layers(Object.fromEntries(BASES.map(([k, label]) => [label, baseTokens[k]])),
     { '<span class="lg-trip"></span>Route &amp; sights': trip, '<span class="lg-stn"></span>Stations &amp; ports': stations,
-      '<span class="lg-nao"></span>Naoshima on other booking sites (28 Dec)': naoLayer },
+      '<span class="lg-nao"></span>Naoshima on other booking sites (28–29 Dec)': naoLayer },
     { position: "bottomright" }).addTo(map);
   let baseKey = DEFAULT_BASE, shownBase = null, vector = null, vectorState = "pending", vectorOk = false, vectorWatch = 0;
   baseTokens[baseKey].addTo(map);
@@ -329,16 +330,34 @@
     return m;
   });
 
-  // Naoshima stays only on Google Hotels / Trip.com: own pins, purple when there is a room on 28 Dec.
-  const naoPrice = (n) => { const t = [...(n.checks || []).filter((c) => c.status === "free" && c.jpy).map((c) => c.jpy),
-      ...(n.trip || []).filter((x) => !x.soldOut && x.jpy).map((x) => x.jpy)];
-    return t.length ? yenK(Math.min(...t)) : n.google && n.google.eur ? eur(n.google.eur) : null; };
+  // Naoshima stays only on Google Hotels / Trip.com: own pins, purple when there is a room on the chosen night(s).
+  // The night follows the night filter: Mon 28 or Tue 29; any other choice shows both Naoshima nights.
+  const NAO_NIGHTS = { "28": "Mon 28 Dec", "29": "Tue 29 Dec" };
+  function naoNightsFirst() { const ds = naoNights(); return [...ds, ...Object.keys(NAO_NIGHTS).filter((d) => !ds.includes(d))]; }
+  function naoNights() { return state.range === "1" ? ["28"] : state.range === "2" ? ["29"] : ["28", "29"]; }
+  function naoAvail(n, ds = naoNights()) {
+    const a = ds.map((d) => n.nights[d].avail);
+    return a.includes("yes") ? "yes" : a.includes("ask") ? "ask" : "no";
+  }
+  // Yen totals for one night: free rechecks, Trip.com, Jalan.
+  function naoYen(v) {
+    return [...(v.checks || []).filter((c) => c.status === "free" && c.jpy).map((c) => c.jpy),
+      ...(v.trip || []).filter((x) => !x.soldOut && x.jpy).map((x) => x.jpy), ...(v.jalan ? [v.jalan] : [])];
+  }
+  function naoPrice(n, ds = naoNights()) {
+    const free = ds.map((d) => n.nights[d]).filter((v) => v.avail === "yes");
+    const y = free.flatMap(naoYen), e = free.map((v) => v.g && v.g.eur).filter(Boolean);
+    return y.length ? yenK(Math.min(...y)) : e.length ? eur(Math.min(...e)) : null;
+  }
   const NAO_COLOR = { yes: "#7c3aed", no: "#6b7280", ask: "#64748b" };
   function naoIcon(n) {
-    const label = n.avail === "yes" ? naoPrice(n) || "Free" : n.avail === "ask" ? "Ask" : "Full";
+    const ds = naoNights(), av = naoAvail(n, ds);
+    const label = av === "yes" ? naoPrice(n, ds) || "Free" : av === "ask" ? "Ask" : "Full";
     const rt = n.google && n.google.rating ? ` <span class="r">· ${esc(n.google.rating)}</span>` : "";
+    const free = ds.filter((d) => n.nights[d].avail === "yes");
+    const nts = av === "yes" && ds.length > 1 && free.length < ds.length ? `<span class="nts">${free.join(" ")}</span>` : "";
     return L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0],
-      html: `<div class="pin nao a-${n.avail}${n.id === activeId ? " active" : ""}" style="background:${NAO_COLOR[n.avail]};border-top-color:${NAO_COLOR[n.avail]}">${esc(label)}${rt}</div>` });
+      html: `<div class="pin nao a-${av}${n.id === activeId ? " active" : ""}" style="background:${NAO_COLOR[av]};border-top-color:${NAO_COLOR[av]}">${esc(label)}${rt}${nts}</div>` });
   }
   const naoMarkers = NAO_PINS.map((n) => {
     const m = L.marker([n.lat, n.lng], { riseOnHover: true, keyboard: false, title: "" });
@@ -372,6 +391,7 @@
     let n = 0;
     for (const m of markers) {
       const r = m.stay;
+      if (r.byNao) continue;
       const q = passes(r) ? qualifyingPlans(r) : [];
       m.options.price = q.length ? q[0].price : null;
       if (q.length) { m.setIcon(pinIcon(r, q[0].price)); visible.push(m); n++; }
@@ -421,16 +441,20 @@
     return [p.meals, BREAKFAST_MEALS.has(p.meals) && p.bf && p.bf !== "unknown" ? `breakfast: ${p.bf}` : null].filter(Boolean).join(" · ");
   }
   const priceNote = () => (state.range === "full" ? "/ night, 27+28 avg" : "/ night");
-  const CHECK_TXT = { full: "full", closed: "closed", off: "not bookable", ask: "contact them" };
-  function naoAvailHtml(n) {
-    const cs = n.checks || [];
-    if (n.avail === "yes") { const f = [...new Set(cs.filter((c) => c.status === "free").map((c) => c.site))];
-      return `<div class="kv avail-yes">Rooms for Mon 28 Dec${f.length ? ` on ${esc(f.join(", "))}` : ""}</div>`; }
-    if (n.avail === "ask") { const a = cs.find((c) => c.status === "ask");
-      return `<div class="kv watch">No online booking for 28 Dec${a && a.note ? `: ${esc(a.note)}` : "; contact the property"}</div>`; }
-    if (cs.length) { const cl = cs.find((c) => c.status === "closed");
-      return `<div class="kv watch">${cl ? esc(cl.note[0].toUpperCase() + cl.note.slice(1)) : `Full on Mon 28 Dec on ${esc([...new Set(cs.filter((c) => c.status === "full").map((c) => c.site.replace(/ \(.*/, "")))].join(", "))}`}</div>`; }
-    return `<div class="kv watch">No rooms online for Mon 28 Dec${n.google && n.google.note ? ` <span class="muted">(${esc(n.google.note.replace(/^Google: /, "Google: "))})</span>` : ""}</div>`;
+  const CHECK_SITE = (c) => c.site.replace(/ \(.*/, "");
+  function naoAvailHtml(n, d) {
+    const v = n.nights[d], cs = v.checks || [], L = NAO_NIGHTS[d];
+    if (v.avail === "yes") {
+      const f = [...new Set([...cs.filter((c) => c.status === "free").map(CHECK_SITE), ...(v.jalan ? ["Jalan"] : []),
+        ...(v.trip || []).some((x) => !x.soldOut && x.jpy) ? ["Trip.com"] : [], ...(v.g && v.g.partners && v.g.partners.length ? ["Google Hotels"] : [])])];
+      return `<div class="kv avail-yes"><b>${L}:</b> rooms${f.length ? ` on ${esc(f.join(", "))}` : ""}</div>`;
+    }
+    if (v.avail === "ask") { const a = cs.find((c) => c.status === "ask");
+      return `<div class="kv watch"><b>${L}:</b> no online booking${a && a.note ? `; ${esc(a.note)}` : "; contact the property"}</div>`; }
+    const cl = cs.find((c) => c.status === "closed"), full = [...new Set(cs.filter((c) => c.status === "full" || c.status === "min").map(CHECK_SITE))];
+    if (cl) return `<div class="kv watch"><b>${L}:</b> ${esc(cl.note)}</div>`;
+    if (full.length) return `<div class="kv watch"><b>${L}:</b> full on ${esc(full.join(", "))}</div>`;
+    return `<div class="kv watch"><b>${L}:</b> no rooms online${v.g && v.g.note ? ` <span class="muted">(${esc(v.g.note)})</span>` : ""}</div>`;
   }
   function naoHeadHtml(n) {
     const g = n.google, t = (n.trip || []).find((x) => x.score);
@@ -444,31 +468,35 @@
     const ph = (n.photos || []).slice(0, 3);
     return `${touch ? '<button class="icon-btn close" style="float:right" data-close>×</button>' : ""}${naoHeadHtml(n)}
       ${ph.length ? `<div class="photos" style="grid-template-columns:repeat(${ph.length},1fr)">${ph.map((u) => thumb(n, u)).join("")}</div>` : ""}
-      ${naoAvailHtml(n)}${naoPricesHtml(n, 3)}
+      ${naoNights().map((d, i, ds) => naoAvailHtml(n, d) + naoPricesHtml(n, d, ds.length > 1 ? 2 : 3)).join("")}
       ${n.summary ? `<div class="kv">${esc(n.summary)}</div>` : ""}
       ${n.watch ? `<div class="kv watch"><b>Watch-outs:</b> ${esc(n.watch)}</div>` : ""}
       ${touch ? '<button class="btn" data-open>Details &amp; links</button>' : '<div class="hint">Click the card or pin for prices, links and photos</div>'}`;
   }
-  // Prices for the night of 28 Dec, room for 2 adults: Trip.com in yen incl. taxes, Google partners in euro (nightly total), Jalan in yen.
-  function naoPricesHtml(n, max = 20) {
-    const rows = [];
-    for (const c of n.checks || []) rows.push([`${esc(c.site)}${c.note ? ` <small>${esc(c.note)}</small>` : ""}`,
+  // Prices for one night, room for 2 adults: rechecks and Trip.com/Jalan in yen incl. taxes, Google partners in euro (nightly total).
+  const CHECK_TXT = { full: "full", closed: "closed", off: "not bookable", ask: "contact them", min: "2-night minimum" };
+  function naoPricesHtml(n, d, max = 20) {
+    const v = n.nights[d], rows = [];
+    for (const c of v.checks || []) rows.push([`${esc(c.site)}${c.note ? ` <small>${esc(c.note)}</small>` : ""}`,
       c.status === "free" ? (c.jpy ? yen(c.jpy) : "free") : CHECK_TXT[c.status] || c.status, c.url, true]);
-    if (n.jalanP28) rows.push(["Jalan", yen(n.jalanP28), n.jalan ? `https://www.jalan.net/yad${n.jalan}/` : null]);
-    for (const t of n.trip || []) rows.push([`Trip.com${(n.trip || []).length > 1 && t.name ? ` (${t.name})` : ""}`, t.soldOut ? "sold out" : t.jpy ? yen(t.jpy) : "—", t.url]);
-    if (n.google) {
-      if (n.google.partners && n.google.partners.length) for (const [p, v] of n.google.partners) rows.push([`${p} <small>via Google</small>`, eur(v), n.google.url, true]);
-      else rows.push(["Google Hotels", n.google.status === "contact" ? "no online rates" : "no rooms", n.google.url]);
+    if (v.jalan && !(v.checks || []).some((c) => /^Jalan/.test(c.site))) rows.push(["Jalan", yen(v.jalan), n.jalan ? `https://www.jalan.net/yad${n.jalan}/` : null]);
+    (v.trip || []).forEach((t, i) => { const s = (n.trip || [])[i] || {};
+      rows.push([`Trip.com${(n.trip || []).length > 1 && s.name ? ` (${s.name})` : ""}`, t.soldOut ? "sold out" : t.jpy ? yen(t.jpy) : "—", t.url]); });
+    if (v.g) {
+      if (v.g.partners && v.g.partners.length) for (const [p, e] of v.g.partners) rows.push([`${esc(p)} <small>via Google</small>`, eur(e), v.g.url, true]);
+      else rows.push(["Google Hotels", v.g.status === "contact" ? "no online rates" : "no rooms", v.g.url]);
     }
+    rows.sort((a, b) => (a[1] === "full" || a[1] === "sold out") - (b[1] === "full" || b[1] === "sold out"));
     if (!rows.length) return "";
-    return `<table class="ext-prices">${rows.slice(0, max).map(([l, v, u, raw]) => `<tr><td>${raw ? l : esc(l)}</td><td>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v)}</td></tr>`).join("")}</table>`;
+    return `<table class="ext-prices">${rows.slice(0, max).map(([l, val, u, raw]) => `<tr><td>${raw ? l : esc(l)}</td><td>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(val)}</a>` : esc(val)}</td></tr>`).join("")}</table>`;
   }
   function naoLinksHtml(n) {
-    const t = (n.trip || [])[0];
+    const v = n.nights[naoNights().slice(-1)[0]], t = (v.trip || [])[0] || (n.trip || [])[0];
     return [n.site && `<a class="btn" href="${esc(n.site)}" target="_blank" rel="noopener">Official site</a>`,
-      n.google && `<a class="btn light" href="${esc(n.google.url)}" target="_blank" rel="noopener">Google Hotels</a>`,
+      n.google && `<a class="btn light" href="${esc((v.g && v.g.url) || n.google.url)}" target="_blank" rel="noopener">Google Hotels</a>`,
       t && `<a class="btn light" href="${esc(t.url)}" target="_blank" rel="noopener">Trip.com</a>`,
       n.booking && `<a class="btn light" href="${esc(n.booking.url)}" target="_blank" rel="noopener">Booking.com</a>`,
+      n.jalan && `<a class="btn light" href="https://www.jalan.net/yad${esc(n.jalan)}/" target="_blank" rel="noopener">Jalan</a>`,
       `<a class="btn light" href="https://www.google.com/maps/search/?api=1&query=${n.lat},${n.lng}" target="_blank" rel="noopener">Google Maps</a>`].filter(Boolean).join("");
   }
   function showCard(r, m, touch) {
@@ -535,17 +563,17 @@
     $("panel-body").innerHTML = `
       ${ph.length ? `<div class="gallery${ph.length === 1 ? " n1" : ""}" style="grid-template-rows:repeat(${Math.max(1, ph.length - 1)},1fr)">${ph.map((u) => thumb(n, u)).join("")}</div>` : ""}
       ${naoHeadHtml(n)}
-      ${naoAvailHtml(n)}
+      ${naoNightsFirst().map((d) => naoAvailHtml(n, d)).join("")}
       <div class="links">${naoLinksHtml(n)}<button class="btn light" data-copy>Copy link</button></div>
-      <h3>Mon 28 Dec, room for 2</h3>${naoPricesHtml(n)}
+      ${naoNightsFirst().map((d) => `<h3>${NAO_NIGHTS[d]}, room for 2</h3>${naoPricesHtml(n, d)}`).join("")}
       ${n.address ? `<div class="kv"><b>Address:</b> ${esc(n.address)}</div>` : ""}
       ${n.summary ? `<h3>About</h3><div>${esc(n.summary)}</div>` : ""}
       ${n.points && n.points.length ? `<h3>Strong points</h3><ul class="pts">${n.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${n.watch ? `<h3>Watch-outs</h3><div class="watch">${esc(n.watch)}</div>` : ""}
-      <p class="muted small">Searched on Google Hotels and Trip.com on 13 Dec 2026 for 28–29 Dec, 2 adults; stays without online rates were then checked on Booking.com, Airbnb, Rakuten Travel, Trip.com and their own booking pages the same day. Yen prices are totals for the room incl. taxes; Google prices are euro nightly totals from its booking partners. Description and photos from the stay's own site where it has one.</p>`;
+      <p class="muted small">Night of 28 Dec searched on 13 Dec 2026 and night of 29 Dec on 14 Dec, 2 adults: Google Hotels and Trip.com for every stay, then Booking.com, Airbnb, Rakuten Travel, Jalan and the stays' own booking pages. Rooms come and go: Tsutsuji-so's last room for the 29th sold out while it was being checked. Yen prices are totals for the room incl. taxes; Google prices are euro nightly totals from its booking partners. Description and photos from the stay's own site where it has one.</p>`;
   }
   function extHtml(n) {
-    return `<h3>Other booking sites · Mon 28 Dec</h3>${naoAvailHtml(n)}${naoPricesHtml(n)}
+    return `<h3>Other booking sites</h3>${naoNightsFirst().map((d) => `${naoAvailHtml(n, d)}${naoPricesHtml(n, d)}`).join("")}
       <div class="links">${naoLinksHtml(n)}</div>
       ${n.summary ? `<div class="kv"><b>About:</b> ${esc(n.summary)}</div>` : ""}
       ${n.points && n.points.length ? `<ul class="pts">${n.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`;
@@ -569,7 +597,7 @@
         <button class="btn light" data-copy>Copy link</button></div>
       ${pricesHtml(r)}
       <div class="avail">${NIGHTS.map((n, i) => `<span class="${av.includes(i) ? "y" : ""}">${n}: ${av.includes(i) ? "available" : "full"}</span>`).join("")}</div>
-      ${r.ext ? extHtml(r.ext) : ""}
+      ${r.ext || r.byNao ? extHtml(r.ext || r.byNao) : ""}
       ${r.stn ? `<div class="kv stn-line">${esc(stnText(r))}</div>` : ""}
       ${r.loc ? `<div class="kv"><b>Location:</b> ${esc(r.loc)}</div>` : ""}
       ${r.access ? `<div class="kv muted">${esc(r.access)}</div>` : ""}
