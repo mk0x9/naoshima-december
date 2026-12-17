@@ -45,7 +45,9 @@
 
   for (const r of DATA) for (const p of r.plans || []) {
     const pr = p.prices || [null, null, null];
-    p.avg = [pr[0] != null && pr[1] != null ? Math.round((pr[0] + pr[1]) / 2) : null, pr[0], pr[1], pr[2]];
+    // "two": Jalan's own price for the 2-night stay 27-29 Dec (false: this plan cannot be booked for both nights).
+    const both = "two" in p ? (p.two ? p.two / 2 : null) : pr[0] != null && pr[1] != null ? (pr[0] + pr[1]) / 2 : null;
+    p.avg = [both != null ? Math.round(both) : null, pr[0], pr[1], pr[2]];
   }
 
   const state = { ...DEFAULTS, cities: new Set(DEFAULTS.cities), types: new Set(DEFAULTS.types) };
@@ -570,7 +572,7 @@
       ${n.summary ? `<h3>About</h3><div>${esc(n.summary)}</div>` : ""}
       ${n.points && n.points.length ? `<h3>Strong points</h3><ul class="pts">${n.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${n.watch ? `<h3>Watch-outs</h3><div class="watch">${esc(n.watch)}</div>` : ""}
-      <p class="muted small">Night of 28 Dec searched on 13 Dec 2026 and night of 29 Dec on 14 Dec, 2 adults: Google Hotels and Trip.com for every stay, then Booking.com, Airbnb, Rakuten Travel, Jalan and the stays' own booking pages. Rooms come and go: Tsutsuji-so's last room for the 29th sold out while it was being checked. Yen prices are totals for the room incl. taxes; Google prices are euro nightly totals from its booking partners. Description and photos from the stay's own site where it has one.</p>`;
+      <p class="muted small">Both nights searched again on 17 Dec 2026, 2 adults: Google Hotels and Trip.com for every stay, then Booking.com's own Naoshima search, Airbnb, Rakuten Travel, Jalan and the stays' own booking pages. Rooms come and go within hours (on 14 Dec Tsutsuji-so's last room sold out mid-check; by 17 Dec Wright Style had a room again), so check before booking. Yen prices are totals for the room incl. taxes; Google prices are euro nightly totals from its booking partners. Description and photos from the stay's own site where it has one.</p>`;
   }
   function extHtml(n) {
     return `<h3>Other booking sites</h3>${naoNightsFirst().map((d) => `${naoAvailHtml(n, d)}${naoPricesHtml(n, d)}`).join("")}
@@ -590,7 +592,7 @@
     $("panel-body").innerHTML = `
       ${ph.length ? `<div class="gallery${ph.length === 1 ? " n1" : ""}" style="grid-template-rows:repeat(${Math.max(1, ph.length - 1)},1fr)">${ph.map((u, i) => thumb(r, u, i ? "pictL" : "pict2L")).join("")}</div>` : ""}
       ${headHtml(r)}
-      ${r.full ? '<div class="note">No rooms on Jalan for 27–29 Dec (checked 13 Dec). Try the official site or the phone.</div>'
+      ${r.full ? '<div class="note">No rooms on Jalan for 27–29 Dec (checked 17 Dec). Try the official site or the phone.</div>'
         : matchesFilters(r) ? "" : '<div class="note">This stay does not match the current filters.</div>'}
       <div class="links"><a class="btn" href="${jalanUrl(r)}" target="_blank" rel="noopener">Jalan page</a>
         <a class="btn light" href="https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}" target="_blank" rel="noopener">Google Maps</a>
