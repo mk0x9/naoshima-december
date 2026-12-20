@@ -1,4 +1,4 @@
-/* Okayama & Naoshima trip map: day plan, route, sights, and Jalan stays (pins, clusters, hover card, side panel, filters).
+/* Okayama & Naoshima trip map: day plan, route, sights, and stays from Jalan, Rakuten Travel and Trip.com (pins, clusters, hover card, side panel, filters).
    Data: window.STAYS (stays.js, built by work/pipeline/build_data.py), window.PLAN / ROUTES / PLACES / HUBS (trip.js). */
 (() => {
   const DATA = window.STAYS || [];
@@ -13,7 +13,8 @@
   // p.avg: [27+28 two-night average, Sun 27, Mon 28, Tue 29] (null when not available).
   const NIGHTS = ["Sun 27", "Mon 28", "Tue 29"];
   const DAYS = [27, 28, 29];
-  const RANGE_IDX = { full: [0], any: [1, 2, 3], 0: [1], 1: [2], 2: [3] };
+  // "any" includes the 2-night price: Rakuten Travel and Trip.com were checked for 27-29 only (no single nights).
+  const RANGE_IDX = { full: [0], any: [0, 1, 2, 3], 0: [1], 1: [2], 2: [3] };
   const TYPES = { hotel: "Hotel", ryokan: "Ryokan", guesthouse: "Guesthouse", hostel: "Hostel", apartment: "Apartment", machiya: "Machiya" };
   const BANDS = [[10000, "var(--p1)", "≤ ¥10k"], [18000, "var(--p2)", "¥10-18k"], [30000, "var(--p3)", "¥18-30k"], [Infinity, "var(--p4)", "> ¥30k"]];
   const SCORES = [["room", "Room"], ["bath", "Bath"], ["breakfast", "Breakfast"], ["dinner", "Dinner"], ["service", "Service"], ["clean", "Clean"]];
@@ -35,6 +36,8 @@
   const thumb = (r, u, size) => `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(photo(u, size))}" alt="" data-rid="${esc(r.id)}" data-ph="${esc(photoKey(u))}">`;
   const eur = (v) => (v == null ? "—" : "€" + Math.round(v).toLocaleString("en-US"));
   const jalanUrl = (r) => `https://www.jalan.net/yad${r.id}/`;
+  // Stays added from Rakuten Travel / Trip.com (20 Dec) have no Jalan page: r.src is "rk" or "tr", r.rkUrl their Rakuten page.
+  const OTA_LABEL = { rk: "Rakuten Travel", tr: "Trip.com" };
   const calUrl = (r, p) => `https://www.jalan.net/uw/uwp3200/uww3201init.do?yadNo=${r.id}&planCd=${p.planCd}&roomTypeCd=${p.roomCd}` +
     "&calYear=2026&calMonth=12&dateUndecided=1&roomCount=1&adultNum=2#price_cal";
   const bookUrl = (r, p, day, nights) => `https://www.jalan.net/uw/uwp3200/uww3201init.do?yadNo=${r.id}&planCd=${p.planCd}&roomTypeCd=${p.roomCd}` +
@@ -74,8 +77,8 @@
     }
     return best;
   }
-  // Nights (0-2) with a matching plan within budget.
-  const nightsAvail = (r, b = budget()) => [0, 1, 2].filter((i) => cheapestFor(r, i + 1, b) != null);
+  // Nights (0-2) with a matching plan within budget. A room for the 2-night stay 27-29 counts for nights 27 and 28.
+  const nightsAvail = (r, b = budget()) => { const two = cheapestFor(r, 0, b) != null; return [0, 1, 2].filter((i) => cheapestFor(r, i + 1, b) != null || (two && i < 2)); };
   function passes(r) {
     if (!state.cities.has(r.city)) return false;
     if (!state.types.has(r.type)) return false;
@@ -425,7 +428,7 @@
     return `<h2>${esc(r.name)}</h2><div class="jp">${esc(r.nameJp)} · ${esc(r.area)}, ${esc(r.city)}</div>
       <div class="badges"><span class="stars">★ ${r.rating ? r.rating.toFixed(1) : "—"}</span>
       <span class="muted">${r.reviews ? r.reviews.toLocaleString("en-US") + " reviews" : ""}</span>
-      <span class="badge b-${esc(r.type)}">${esc(TYPES[r.type] || r.type)}</span></div>${scoresHtml(r)}`;
+      <span class="badge b-${esc(r.type)}">${esc(TYPES[r.type] || r.type)}</span>${r.src ? `<span class="badge b-ota">${esc(OTA_LABEL[r.src])} only</span>` : ""}</div>${scoresHtml(r)}`;
   }
   // Cheapest matching price for the 3-night stay and each night; over-budget ones are marked.
   function pricesHtml(r) {
@@ -437,10 +440,10 @@
       : `<div class="${over ? "over" : ""}"><small>${l}</small><b>${yen(v)}</b>${over ? "<small>over budget</small>" : ""}</div>`)).join("")}</div>`;
   }
   function roomLine(p) {
-    return [p.room, p.beds && p.beds !== "unknown" ? p.beds : null, p.bathroom === "shared" ? "shared bathroom" : null].filter(Boolean).join(" · ");
+    return [p.ota ? `${p.ota}, 27–29 Dec` : null, p.room, p.beds && p.beds !== "unknown" ? p.beds : null, p.bathroom === "shared" ? "shared bathroom" : null].filter(Boolean).join(" · ");
   }
   function mealLine(p) {
-    return [p.meals, BREAKFAST_MEALS.has(p.meals) && p.bf && p.bf !== "unknown" ? `breakfast: ${p.bf}` : null].filter(Boolean).join(" · ");
+    return [p.meals || (p.ota ? "Meals not stated" : null), BREAKFAST_MEALS.has(p.meals) && p.bf && p.bf !== "unknown" ? `breakfast: ${p.bf}` : null].filter(Boolean).join(" · ");
   }
   const priceNote = () => (state.range === "full" ? "/ night, 27+28 avg" : "/ night");
   const CHECK_SITE = (c) => c.site.replace(/ \(.*/, "");
@@ -592,13 +595,15 @@
     $("panel-body").innerHTML = `
       ${ph.length ? `<div class="gallery${ph.length === 1 ? " n1" : ""}" style="grid-template-rows:repeat(${Math.max(1, ph.length - 1)},1fr)">${ph.map((u, i) => thumb(r, u, i ? "pictL" : "pict2L")).join("")}</div>` : ""}
       ${headHtml(r)}
-      ${r.full ? '<div class="note">No rooms on Jalan for 27–29 Dec (checked 17 Dec). Try the official site or the phone.</div>'
+      ${r.full ? `<div class="note">No rooms for 27–29 Dec on Jalan${r.x ? ", Rakuten Travel or Trip.com" : ""} (checked ${r.city === "Naoshima" ? "17" : "20"} Dec). Try the official site or the phone.</div>`
+        : r.jfull ? '<div class="note">Jalan has no room for 27–29 Dec (checked 20 Dec); the prices here are from Rakuten Travel or Trip.com.</div>'
         : matchesFilters(r) ? "" : '<div class="note">This stay does not match the current filters.</div>'}
-      <div class="links"><a class="btn" href="${jalanUrl(r)}" target="_blank" rel="noopener">Jalan page</a>
+      <div class="links">${r.src ? `<a class="btn" href="${esc(r.rkUrl)}" target="_blank" rel="noopener">Rakuten Travel page</a>` : `<a class="btn" href="${jalanUrl(r)}" target="_blank" rel="noopener">Jalan page</a>`}
         <a class="btn light" href="https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}" target="_blank" rel="noopener">Google Maps</a>
         <button class="btn light" data-copy>Copy link</button></div>
       ${pricesHtml(r)}
-      <div class="avail">${NIGHTS.map((n, i) => `<span class="${av.includes(i) ? "y" : ""}">${n}: ${av.includes(i) ? "available" : "full"}</span>`).join("")}</div>
+      <div class="avail">${NIGHTS.map((n, i) => `<span class="${av.includes(i) ? "y" : ""}">${n}: ${av.includes(i) ? "available" : r.src && i === 2 ? "not checked" : "full"}</span>`).join("")}</div>
+      ${xHtml(r)}
       ${r.ext || r.byNao ? extHtml(r.ext || r.byNao) : ""}
       ${r.stn ? `<div class="kv stn-line">${esc(stnText(r))}</div>` : ""}
       ${r.loc ? `<div class="kv"><b>Location:</b> ${esc(r.loc)}</div>` : ""}
@@ -610,7 +615,28 @@
       ${r.summary ? `<h3>Reviews</h3><div>${esc(r.summary)}</div>` : ""}
       <div class="plans-head"><h3>Plans (${plans.length})</h3><span class="muted">${nq} match filters</span></div>
       ${hiddenPb ? `<div class="muted">${hiddenPb} plan${hiddenPb > 1 ? "s" : ""} with a shared bathroom hidden.</div>` : ""}
-      ${plans.map((p) => planHtml(r, p, qualifies(p))).join("")}`;
+      ${plans.map((p) => (p.ota ? otaPlanHtml(p, qualifies(p)) : planHtml(r, p, qualifies(p)))).join("")}`;
+  }
+  // Rakuten Travel and Trip.com for the 2-night stay 27-29 Dec, checked 20 Dec.
+  function xHtml(r) {
+    if (!r.x) return "";
+    const one = (k, label) => {
+      const v = r.x[k];
+      if (!v) return `<span class="x-none">${label}: not listed</span>`;
+      if (v.st === "free") return `<a class="x-free" href="${esc(v.url)}" target="_blank" rel="noopener">${label}: ${yen(v.jpy)}${k === "rk" && v.bf && v.bf !== v.jpy ? ` (${yen(v.bf)} with breakfast)` : ""}</a>`;
+      return `<a class="x-full" href="${esc(v.url)}" target="_blank" rel="noopener">${label}: ${v.st === "sold" ? "sold out" : "full"}</a>`;
+    };
+    return `<div class="xchk"><b>27–29 Dec, room for 2, 2 nights (checked 20 Dec):</b> ${one("rk", "Rakuten Travel")} ${one("tr", "Trip.com")}</div>`;
+  }
+  function otaPlanHtml(p, ok) {
+    const b = budget(), over = p.avg[0] != null && p.avg[0] > b;
+    return `<div class="plan ota${ok ? "" : " off"}${over ? " over-budget" : ""}"><div class="pname">${over ? '<span class="tag-over">Over budget</span> ' : ""}<span class="tag-ota">${esc(p.ota)}</span> ${esc(p.name || "Room")}</div>
+      <div class="facts"><div class="meal">${esc(p.meals || "Meals not stated")}</div>${p.room && p.room !== p.name ? `<div><span class="muted">Room:</span> ${esc(p.room)}</div>` : ""}
+        ${p.bathroom === "shared" ? '<div><span class="muted">Bathroom:</span> shared</div>' : ""}</div><div></div>
+      <table><tr><th></th><th>Sun 27 + Mon 28 (2 nights)</th><th>27+28 avg</th></tr>
+        <tr><td>Room for 2</td><td>${yen(p.two)}</td><td class="${p.avg[0] != null && p.avg[0] <= b ? "ok" : "over"}">${yen(p.avg[0])}</td></tr></table>
+      <div class="foot"><span class="muted">${p.freeCancel ? "Free cancellation (per Trip.com)" : ""}</span>
+        <span><a class="btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open on ${esc(p.ota)} (27–29 Dec)</a></span></div></div>`;
   }
   function planHtml(r, p, ok) {
     const facts = [
@@ -713,7 +739,7 @@
       : Object.entries(TYPES).filter(([k]) => DATA.some((r) => r.type === k)).map(([k, l]) => [typeColor(k), l]);
     $("legend").innerHTML = items.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join("") +
       (map.hasLayer(stations) ? '<span><span class="lg-stn"></span>Station / port</span>' : "") +
-      '<span><i style="background:#6b7280"></i>Full on Jalan</span>' +
+      '<span><i style="background:#6b7280"></i>Full (Jalan; also Rakuten Travel and Trip.com outside Naoshima)</span>' +
       (map.hasLayer(naoLayer) && NAO_PINS.length ? '<span><i style="background:#7c3aed"></i>Naoshima, not on Jalan</span>' : "") +
       `<span>Pin: cheapest ${state.range === "full" ? "27+28 avg" : "night"} · rating${state.range === "any" ? " · nights free if not all" : ""}</span>`;
   }
