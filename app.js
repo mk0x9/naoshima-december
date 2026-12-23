@@ -129,12 +129,15 @@
   const baseTokens = Object.fromEntries(BASES.map(([k]) => [k, Object.assign(L.layerGroup(), { baseKey: k })]));
   const stations = L.layerGroup().addTo(map);
   const trip = L.layerGroup().addTo(map);
+  // Kapital stores and second-hand clothing shops (shops.js: rednote posts and Google Maps reviews, checked 23 Dec).
+  const shopLayer = L.layerGroup().addTo(map);
   const naoLayer = L.markerClusterGroup({ maxClusterRadius: 34, showCoverageOnHover: false, spiderfyOnMaxZoom: true, disableClusteringAtZoom: 16,
     iconCreateFunction: (c) => L.divIcon({ className: "cl-wrap", iconSize: [36, 36],
       html: ((f) => `<div class="cl nao-cl${f ? "" : " none"}"><b>${c.getChildCount()}</b><span>${f ? f + " free" : "full"}</span></div>`)(c.getAllChildMarkers().filter((m) => naoAvail(m.nao) === "yes").length) }) }).addTo(map);
   L.control.layers(Object.fromEntries(BASES.map(([k, label]) => [label, baseTokens[k]])),
     { '<span class="lg-trip"></span>Route &amp; sights': trip, '<span class="lg-stn"></span>Stations &amp; ports': stations,
-      '<span class="lg-nao"></span>Naoshima on other booking sites (28–29 Dec)': naoLayer },
+      '<span class="lg-nao"></span>Naoshima on other booking sites (28–29 Dec)': naoLayer,
+      '<span class="lg-shop"></span>Kapital &amp; second-hand clothing': shopLayer },
     { position: "bottomright" }).addTo(map);
   let baseKey = DEFAULT_BASE, shownBase = null, vector = null, vectorState = "pending", vectorOk = false, vectorWatch = 0;
   baseTokens[baseKey].addTo(map);
@@ -310,6 +313,22 @@
       ${p.note ? `<div>${esc(p.note)}</div>` : ""}${p.url ? `<div><a href="${esc(p.url)}" target="_blank" rel="noopener">Official site</a></div>` : ""}</div>`, { maxWidth: 280 });
     placeMarkers[p.id] = m;
     trip.addLayer(m);
+  }
+  const SHOP_KIND = { kapital: ["K", "Kapital store"], kused: ["K", "Second-hand, Kapital in reviews or posts"], used: ["U", "Second-hand / vintage"], brand: ["B", "Brand resale (buy & sell)"] };
+  for (const s of window.SHOPS || []) {
+    const [glyph, label] = SHOP_KIND[s.kind] || ["U", "Shop"];
+    const icon = L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0],
+      html: `<div class="shop k-${esc(s.kind)}"><span>${glyph}</span><b>${esc(s.name)}</b></div>` });
+    const m = L.marker([s.lat, s.lng], { icon, pane: "trip", keyboard: false });
+    m.bindTooltip(`${esc(s.name)} · ${esc(label)}`, { direction: "top", offset: [0, -8] });
+    m.bindPopup(`<div class="shop-pop"><b>${esc(s.name)}</b>${s.jp && s.jp !== s.name ? ` <span class="muted">${esc(s.jp)}</span>` : ""}
+      <div><span class="shop-kind k-${esc(s.kind)}">${esc(label)}</span>${s.rating ? ` ★ ${esc(s.rating)}${s.reviews ? ` (${esc(s.reviews)} reviews)` : ""}` : ""}</div>
+      ${s.kapital ? `<div class="shop-kap"><b>Kapital:</b> ${esc(s.kapital)}</div>` : ""}
+      ${s.note ? `<div>${esc(s.note)}</div>` : ""}
+      ${s.hours ? `<div><b>Hours:</b> ${esc(s.hours)}</div>` : ""}
+      ${s.addr ? `<div class="muted">${esc(s.addr)}</div>` : ""}
+      <div class="shop-links">${s.gmaps ? `<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google Maps</a>` : ""}${(s.posts || []).map((u, i) => ` · <a href="${esc(u)}" target="_blank" rel="noopener">rednote ${i + 1}</a>`).join("")}${s.web ? ` · <a href="${esc(s.web)}" target="_blank" rel="noopener">Website</a>` : ""}</div></div>`, { maxWidth: 300 });
+    shopLayer.addLayer(m);
   }
   // Zoomed out, stations shrink to their K badge so the names do not pile up.
   const syncStnLabels = () => { map.getContainer().classList.toggle("map-far", map.getZoom() < 13); map.getContainer().classList.toggle("map-very-far", map.getZoom() < 11); };
