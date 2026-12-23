@@ -134,12 +134,17 @@
   const kapLayer = L.layerGroup().addTo(map);
   const shopLayer = L.layerGroup().addTo(map);
   const denimLayer = L.layerGroup().addTo(map);
+  // Stays by Uno port (uno.js, checked 23 Dec) for Tue 29 and Mon 28 -> Wed 30. While it is on, it replaces the older Uno port stay pins.
+  const UNO = window.UNO || [];
+  const unoLayer = L.layerGroup();
+  if (UNO.length) unoLayer.addTo(map);
   const naoLayer = L.markerClusterGroup({ maxClusterRadius: 34, showCoverageOnHover: false, spiderfyOnMaxZoom: true, disableClusteringAtZoom: 16,
     iconCreateFunction: (c) => L.divIcon({ className: "cl-wrap", iconSize: [36, 36],
       html: ((f) => `<div class="cl nao-cl${f ? "" : " none"}"><b>${c.getChildCount()}</b><span>${f ? f + " free" : "full"}</span></div>`)(c.getAllChildMarkers().filter((m) => naoAvail(m.nao) === "yes").length) }) }).addTo(map);
   L.control.layers(Object.fromEntries(BASES.map(([k, label]) => [label, baseTokens[k]])),
     { '<span class="lg-trip"></span>Route &amp; sights': trip, '<span class="lg-stn"></span>Stations &amp; ports': stations,
       '<span class="lg-nao"></span>Naoshima on other booking sites (28–29 Dec)': naoLayer,
+      ...(UNO.length ? { '<span class="lg-uno"></span>Stays by Uno port: Tue 29 &amp; Mon 28–Tue 29 (23 Dec)': unoLayer } : {}),
       '<span class="lg-kap"></span>Kapital stores &amp; shops with used Kapital': kapLayer,
       '<span class="lg-shop"></span>Other second-hand &amp; vintage clothing': shopLayer,
       '<span class="lg-denim"></span>Kojima Jeans Street (denim district)': denimLayer },
@@ -358,6 +363,32 @@
     for (const x of D.shops) L.circleMarker([x.lat, x.lng], { pane: "trip", radius: 4, color: "#fff", weight: 1.5, fillColor: "#1d4ed8", fillOpacity: 1 })
       .bindTooltip(`${esc(x.name)}${x.hours ? ` · ${esc(x.hours)}` : ""}`, { direction: "top" }).bindPopup(denimPop, { maxWidth: 360 }).addTo(denimLayer);
   }
+  // Uno port stays: pin = Tue 29 price (cheapest site); a check mark when Mon 28 -> Wed 30 also has a room.
+  const UNO_ST = { free: "Room", full: "Full", ask: "Ask" };
+  const UNO_KIND = { hotel: "Hotel", guesthouse: "Guesthouse / inn", ryokan: "Ryokan", hostel: "Hostel", apartment: "Apartment", rental: "Whole house / rental" };
+  const unoCell = (v, member) => v.st === "free" ? `${v.approx ? "≈ " : ""}${yen(v.jpy)}${member ? `<br><span class="muted">${yen(member)} signed in</span>` : ""}` : `<span class="muted">${UNO_ST[v.st] || "—"}</span>`;
+  for (const u of UNO) {
+    if (u.lat == null) continue;
+    const a29 = u.d29.st, a2n = u.d2n.st;
+    const cls = a29 === "free" ? "free" : a2n === "free" ? "free2n" : a29 === "ask" ? "ask" : "full";
+    const label = a29 === "free" ? yenK(u.d29.jpy) : a2n === "free" ? `28–30 ${yenK(u.d2n.jpy)}` : UNO_ST[a29];
+    const both = a29 === "free" && a2n === "free" ? `<i title="Mon 28–Wed 30 also free">+28</i>` : a29 === "free" ? `<i class="only">29 only</i>` : "";
+    const icon = L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0], html: `<div class="uno u-${cls}">${esc(label)}${both}</div>` });
+    const m = L.marker([u.lat, u.lng], { icon, pane: "trip", keyboard: false, riseOnHover: true, zIndexOffset: cls === "free" ? 600 : cls === "free2n" ? 400 : cls === "ask" ? 200 : 0 });
+    m.bindTooltip(`${esc(u.name)} · Tue 29: ${a29 === "free" ? yen(u.d29.jpy) : UNO_ST[a29]} · 28–30: ${a2n === "free" ? yen(u.d2n.jpy) : UNO_ST[a2n]}`, { direction: "top", offset: [0, -10] });
+    const rows = u.offers.map((o) => `<tr><td><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.src)}</a></td><td>${unoCell(o.d29, o.d29.member)}</td><td>${unoCell(o.d2n, o.d2n.member)}</td></tr>`).join("");
+    const g = u.google;
+    const grow = g && g.url ? `<tr><td><a href="${esc(g.url)}" target="_blank" rel="noopener">Google Hotels</a></td><td>${g.e29 ? `${eur(g.e29)}/night` : '<span class="muted">no rate</span>'}</td><td>${g.e2n ? `${eur(g.e2n)}/night` : '<span class="muted">no rate</span>'}</td></tr>` : "";
+    const rm = [...new Set(u.offers.flatMap((o) => [o.d29.room, o.d2n.room]).filter((x) => x && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(x)))].slice(0, 2);
+    m.bindPopup(`<div class="shop-pop uno-pop"><b>${esc(u.name)}</b>${u.nameJp && u.nameJp !== u.name ? ` <span class="muted">${esc(u.nameJp)}</span>` : ""}
+      <div><span class="shop-kind">${esc(UNO_KIND[u.kind] || u.kind)}</span> ${u.dist.toLocaleString("en-US")} m from the Uno ferry pier (≈ ${walkMin(u.dist)} min walk)${u.rating ? ` · ★ ${esc(u.rating)}${u.reviews ? ` (${esc(u.reviews)})` : ""} on Google` : ""}</div>
+      ${u.note ? `<div>${esc(u.note)}</div>` : ""}
+      ${rows || grow ? `<table class="uno-tab"><tr><th>2 adults, 1 room</th><th>Tue 29<br>1 night</th><th>Mon 28–Wed 30<br>2 nights</th></tr>${rows}${grow}</table>` : ""}
+      ${rm.length ? `<div class="muted">Room: ${rm.map(esc).join(" / ")}</div>` : ""}
+      ${u.tel || u.site ? `<div class="shop-links">${u.tel ? `Tel ${esc(u.tel)}` : ""}${u.tel && u.site ? " · " : ""}${u.site ? `<a href="${esc(u.site)}" target="_blank" rel="noopener">Website</a>` : ""}</div>` : ""}
+      <div class="muted">Totals per room incl. tax, checked 23 Dec. Booking.com and Trip.com prices converted from CNY (¥24.08), Google's from EUR (¥172.98). Full = no room offered on that site.</div></div>`, { maxWidth: 380 });
+    unoLayer.addLayer(m);
+  }
   // Shop legend, shown while a shop layer is on.
   const shopLegend = L.control({ position: "topright" });
   shopLegend.onAdd = () => Object.assign(L.DomUtil.create("div", "shop-legend"), { innerHTML:
@@ -454,6 +485,7 @@
     for (const m of markers) {
       const r = m.stay;
       if (r.byNao) continue;
+      if (r.area === "Uno port" && UNO.length && map.hasLayer(unoLayer)) continue;
       const q = passes(r) ? qualifyingPlans(r) : [];
       m.options.price = q.length ? q[0].price : null;
       if (q.length) { m.setIcon(pinIcon(r, q[0].price)); visible.push(m); n++; }
@@ -830,7 +862,7 @@
   }
   let timer = 0;
   const onChange = () => { readControls(); clearTimeout(timer); timer = setTimeout(() => { apply(); scheduleHash(); }, 16); };
-  map.on("overlayadd overlayremove", (e) => { if (e.layer === stations || e.layer === naoLayer) { drawRings(); renderLegend(); } scheduleHash(); });
+  map.on("overlayadd overlayremove", (e) => { if (e.layer === stations || e.layer === naoLayer) { drawRings(); renderLegend(); } if (e.layer === unoLayer) apply(); scheduleHash(); });
 
   // Shareable URL state: #map=<zoom>/<lat>/<lng>&r=<yadNo>&photo=<index> plus any non-default filters.
   let hashTimer = 0, lastHash = null;
@@ -857,6 +889,7 @@
     if (!map.hasLayer(kapLayer)) parts.push("kap=0");
     if (!map.hasLayer(shopLayer)) parts.push("shops=0");
     if (!map.hasLayer(denimLayer)) parts.push("denim=0");
+    if (UNO.length && !map.hasLayer(unoLayer)) parts.push("uno=0");
     if (tab !== "plan") parts.push(`tab=${tab}`);
     if (baseKey !== DEFAULT_BASE) parts.push(`base=${baseKey}`);
     return parts.join("&");
@@ -901,7 +934,7 @@
     if ((P.get("trip") === "0") === map.hasLayer(trip)) map.hasLayer(trip) ? map.removeLayer(trip) : map.addLayer(trip);
     setTab(P.get("tab") === "stays" ? "stays" : "plan");
     if ((P.get("nao") === "0") === map.hasLayer(naoLayer)) map.hasLayer(naoLayer) ? map.removeLayer(naoLayer) : map.addLayer(naoLayer);
-    for (const [k, l] of [["kap", kapLayer], ["shops", shopLayer], ["denim", denimLayer]]) if ((P.get(k) === "0") === map.hasLayer(l)) map.hasLayer(l) ? map.removeLayer(l) : map.addLayer(l);
+    for (const [k, l] of [["kap", kapLayer], ["shops", shopLayer], ["denim", denimLayer], ...(UNO.length ? [["uno", unoLayer]] : [])]) if ((P.get(k) === "0") === map.hasLayer(l)) map.hasLayer(l) ? map.removeLayer(l) : map.addLayer(l);
     syncShopLegend();
     const r = [...DATA, ...NAO].find((x) => x.id === P.get("r") && x.lat != null);
     activeId = r ? r.id : null;
