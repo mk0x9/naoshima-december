@@ -255,19 +255,49 @@ body.lb-open { overflow: hidden; }
 .x-none { color: #64748b; }
 .tag-ota { display: inline-block; vertical-align: 1px; padding: 0 6px; border-radius: 999px; background: #fde68a; color: #78350f; font-size: 11px; font-weight: 700; }
 
-/* Kapital and second-hand clothing shops (shops.js, 23 Dec) */
-.lg-shop { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #1e3a8a; margin-right: 4px; vertical-align: -1px; }
-.shop { position: absolute; left: 0; top: 0; transform: translate(-8px, -50%); white-space: nowrap; font-size: 11px; font-weight: 650; color: #1e3a8a; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
-.shop span { display: inline-block; width: 16px; height: 16px; line-height: 16px; text-align: center; border-radius: 4px; background: #64748b; color: #fff; font-size: 10px; margin-right: 3px; border: 1px solid #fff; }
-.shop.k-kapital span { background: #1e3a8a; }
-.shop.k-kused span { background: #b45309; }
+/* Shopping (shops.js, 23 Dec): K Kapital store, V Vector group, B brand resale, U vintage; amber = used Kapital */
+.lg-kap, .lg-shop, .lg-denim { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.lg-kap { background: #1e3a8a; box-shadow: 0 0 0 2px #f59e0b; }
+.lg-shop { background: #64748b; }
+.lg-denim { background: rgba(59, 130, 246, 0.35); border: 1.5px dashed #1d4ed8; box-sizing: border-box; }
+.shop { position: absolute; left: 0; top: 0; transform: translate(-8px, -50%); white-space: nowrap; font-size: 11px; font-weight: 650; color: #334155; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
+.shop span { display: inline-block; width: 16px; height: 16px; line-height: 16px; text-align: center; border-radius: 4px; background: #64748b; color: #fff; font-size: 10px; margin-right: 3px; border: 1px solid #fff; box-sizing: content-box; text-shadow: none; }
+.shop.k-used { opacity: 0.8; }
+.shop.k-used span { width: 12px; height: 12px; line-height: 12px; font-size: 8px; }
+.shop.k-vector span { background: #dc2626; }
 .shop.k-brand span { background: #7c3aed; }
-.shop b { font-weight: 650; }
-.map-far .shop b, .shop.k-used b, .shop.k-brand b { display: none; }
-.map-very-far .shop { display: none; }
+.shop.k-kapital { color: #1e3a8a; font-size: 12px; font-weight: 750; transform: translate(-11px, -50%); }
+.shop.k-kapital span { width: 20px; height: 20px; line-height: 20px; font-size: 12px; background: #1e3a8a; border: 2px solid #fbbf24; border-radius: 50%; }
+.shop.kap-stock span { box-shadow: 0 0 0 2px #f59e0b; }
+.shop.kap-likely span { box-shadow: 0 0 0 2px #fde68a; }
+.shop.k-vector { color: #991b1b; }
+.shop em { font-style: normal; font-size: 10px; font-weight: 750; color: #fff; background: #d97706; border-radius: 999px; padding: 0 5px; margin-left: 3px; text-shadow: none; }
+.shop b { font-weight: inherit; }
+.shop.k-used b { display: none; }
+.map-mid .shop.kap-likely b { display: none; }
+.map-far .shop:not(.k-kapital) b { display: none; }
+.map-very-far .shop:not(.k-kapital):not(.kap-stock) { display: none; }
+.map-very-far .shop.kap-stock em { display: none; }
 .shop-pop div { margin-top: 3px; }
+.shop-pop ul { margin: 3px 0 2px; padding-left: 16px; }
+.shop-pop li { margin: 1px 0; }
 .shop-kind { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #e2e8f0; color: #334155; }
 .shop-kind.k-kapital { background: #dbeafe; color: #1e3a8a; }
-.shop-kind.k-kused { background: #fef3c7; color: #92400e; }
+.shop-kind.k-vector { background: #fee2e2; color: #991b1b; }
 .shop-kind.k-brand { background: #ede9fe; color: #5b21b6; }
+.shop-kind.k-denim { background: #dbeafe; color: #1d4ed8; }
+.shop-kind.kap-store, .shop-kind.kap-stock { background: #fef3c7; color: #92400e; }
+.shop-kind.kap-likely { background: #fffbeb; color: #a16207; }
 .shop-kap { background: #fffbeb; padding: 3px 6px; border-radius: 4px; }
+.denim-label { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); white-space: nowrap; text-align: center; font-size: 12px; font-weight: 750; color: #1d4ed8; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; pointer-events: auto; cursor: pointer; }
+.denim-label small { display: block; font-size: 10px; font-weight: 600; }
+.map-very-far .denim-label small { display: none; }
+.denim-shops { border-collapse: collapse; margin-top: 4px; font-size: 11px; }
+.denim-shops td { padding: 1px 6px 1px 0; vertical-align: top; border-top: 1px solid #e5e7eb; }
+.shop-legend { background: rgba(255, 255, 255, 0.92); border-radius: 6px; padding: 5px 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); font-size: 11px; line-height: 1.2; }
+.shop-legend .shop { position: static; transform: none; display: block; margin: 3px 0; color: #334155; font-size: 11px; font-weight: 500; }
+.shop-legend .shop span { width: 14px; height: 14px; line-height: 14px; font-size: 9px; }
+.shop-legend .shop.k-kapital span { width: 14px; height: 14px; line-height: 14px; }
+.shop-legend .shop.k-used { opacity: 1; }
+.shop-legend .lg-denim { margin-right: 6px; width: 14px; height: 12px; }
+@media (max-width: 700px) { .shop-legend { display: none; } }

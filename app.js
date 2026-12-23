@@ -129,15 +129,20 @@
   const baseTokens = Object.fromEntries(BASES.map(([k]) => [k, Object.assign(L.layerGroup(), { baseKey: k })]));
   const stations = L.layerGroup().addTo(map);
   const trip = L.layerGroup().addTo(map);
-  // Kapital stores and second-hand clothing shops (shops.js: rednote posts and Google Maps reviews, checked 23 Dec).
+  // Shopping (shops.js, checked 23 Dec): Kapital's stores and shops selling used Kapital (Vector group, other brand resale),
+  // other second-hand and vintage shops, and the Kojima Jeans Street denim district.
+  const kapLayer = L.layerGroup().addTo(map);
   const shopLayer = L.layerGroup().addTo(map);
+  const denimLayer = L.layerGroup().addTo(map);
   const naoLayer = L.markerClusterGroup({ maxClusterRadius: 34, showCoverageOnHover: false, spiderfyOnMaxZoom: true, disableClusteringAtZoom: 16,
     iconCreateFunction: (c) => L.divIcon({ className: "cl-wrap", iconSize: [36, 36],
       html: ((f) => `<div class="cl nao-cl${f ? "" : " none"}"><b>${c.getChildCount()}</b><span>${f ? f + " free" : "full"}</span></div>`)(c.getAllChildMarkers().filter((m) => naoAvail(m.nao) === "yes").length) }) }).addTo(map);
   L.control.layers(Object.fromEntries(BASES.map(([k, label]) => [label, baseTokens[k]])),
     { '<span class="lg-trip"></span>Route &amp; sights': trip, '<span class="lg-stn"></span>Stations &amp; ports': stations,
       '<span class="lg-nao"></span>Naoshima on other booking sites (28–29 Dec)': naoLayer,
-      '<span class="lg-shop"></span>Kapital &amp; second-hand clothing': shopLayer },
+      '<span class="lg-kap"></span>Kapital stores &amp; shops with used Kapital': kapLayer,
+      '<span class="lg-shop"></span>Other second-hand &amp; vintage clothing': shopLayer,
+      '<span class="lg-denim"></span>Kojima Jeans Street (denim district)': denimLayer },
     { position: "bottomright" }).addTo(map);
   let baseKey = DEFAULT_BASE, shownBase = null, vector = null, vectorState = "pending", vectorOk = false, vectorWatch = 0;
   baseTokens[baseKey].addTo(map);
@@ -314,24 +319,57 @@
     placeMarkers[p.id] = m;
     trip.addLayer(m);
   }
-  const SHOP_KIND = { kapital: ["K", "Kapital store"], kused: ["K", "Second-hand, Kapital in reviews or posts"], used: ["U", "Second-hand / vintage"], brand: ["B", "Brand resale (buy & sell)"] };
+  // K = Kapital store, V = Vector group, B = other brand resale, U = vintage / second-hand.
+  // An amber ring and count mark shops with used Kapital listed online (Vector Park, 23 Dec).
+  const SHOP_KIND = { kapital: ["K", "Kapital store"], vector: ["V", "Vector group · brand resale"], brand: ["B", "Brand resale (buy & sell)"], used: ["U", "Second-hand / vintage"] };
+  const KAP_TAG = { store: "Kapital", stock: "Used Kapital in stock", likely: "Used Kapital possible" };
+  const yenFmt = (n) => "¥" + n.toLocaleString("en-US");
   for (const s of window.SHOPS || []) {
     const [glyph, label] = SHOP_KIND[s.kind] || ["U", "Shop"];
+    const badge = s.kap === "stock" ? `<em>${s.kapN} Kapital</em>` : "";
     const icon = L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0],
-      html: `<div class="shop k-${esc(s.kind)}"><span>${glyph}</span><b>${esc(s.name)}</b></div>` });
-    const m = L.marker([s.lat, s.lng], { icon, pane: "trip", keyboard: false });
-    m.bindTooltip(`${esc(s.name)} · ${esc(label)}`, { direction: "top", offset: [0, -8] });
+      html: `<div class="shop k-${esc(s.kind)}${s.kap ? ` kap-${esc(s.kap)}` : ""}"><span>${glyph}</span><b>${esc(s.name)}</b>${badge}</div>` });
+    const m = L.marker([s.lat, s.lng], { icon, pane: "trip", keyboard: false, zIndexOffset: s.kind === "kapital" ? 1000 : s.kap === "stock" ? 500 : s.kap ? 200 : 0 });
+    m.bindTooltip(`${esc(s.name)} · ${esc(label)}${s.kap ? ` · ${esc(KAP_TAG[s.kap])}` : ""}`, { direction: "top", offset: [0, -8] });
+    const items = (s.kapItems || []).map((it) => `<li><a href="${esc(it.u)}" target="_blank" rel="noopener">${esc(yenFmt(it.p))} · ${esc(it.t)}</a></li>`).join("");
     m.bindPopup(`<div class="shop-pop"><b>${esc(s.name)}</b>${s.jp && s.jp !== s.name ? ` <span class="muted">${esc(s.jp)}</span>` : ""}
-      <div><span class="shop-kind k-${esc(s.kind)}">${esc(label)}</span>${s.rating ? ` ★ ${esc(s.rating)}${s.reviews ? ` (${esc(s.reviews)} reviews)` : ""}` : ""}</div>
-      ${s.kapital ? `<div class="shop-kap"><b>Kapital:</b> ${esc(s.kapital)}</div>` : ""}
+      <div><span class="shop-kind k-${esc(s.kind)}">${esc(label)}</span>${s.kap ? ` <span class="shop-kind kap-${esc(s.kap)}">${esc(KAP_TAG[s.kap])}</span>` : ""}${s.rating ? ` ★ ${esc(s.rating)}${s.reviews ? ` (${esc(s.reviews)} reviews)` : ""}` : ""}</div>
+      ${s.kapital ? `<div class="shop-kap"><b>Kapital:</b> ${esc(s.kapital)}${items ? `<ul>${items}</ul><div class="muted">Listed on Vector Park, Vector's online shop. The branch comes from the item code, which starts with the branch number on Vector's store site. Items sell online and in store at once, so call the shop before going.</div>` : ""}</div>` : ""}
       ${s.note ? `<div>${esc(s.note)}</div>` : ""}
       ${s.hours ? `<div><b>Hours:</b> ${esc(s.hours)}</div>` : ""}
-      ${s.addr ? `<div class="muted">${esc(s.addr)}</div>` : ""}
-      <div class="shop-links">${s.gmaps ? `<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google Maps</a>` : ""}${(s.posts || []).map((u, i) => ` · <a href="${esc(u)}" target="_blank" rel="noopener">rednote ${i + 1}</a>`).join("")}${s.web ? ` · <a href="${esc(s.web)}" target="_blank" rel="noopener">Website</a>` : ""}</div></div>`, { maxWidth: 300 });
-    shopLayer.addLayer(m);
+      ${s.addr ? `<div class="muted">${esc(s.addr)}${s.tel ? ` · ${esc(s.tel)}` : ""}</div>` : ""}
+      <div class="shop-links">${s.gmaps ? `<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google Maps</a>` : ""}${(s.posts || []).map((u, i) => ` · <a href="${esc(u)}" target="_blank" rel="noopener">rednote ${i + 1}</a>`).join("")}${s.web ? ` · <a href="${esc(s.web)}" target="_blank" rel="noopener">Website</a>` : ""}</div></div>`, { maxWidth: 320 });
+    (s.kap ? kapLayer : shopLayer).addLayer(m);
   }
+  // Kojima Jeans Street: the area around its shops, a label, and a dot per shop.
+  const DEN = window.DENIM;
+  if (DEN) {
+    const D = DEN;
+    const denimPop = `<div class="shop-pop"><b>${esc(D.name)}</b> <span class="muted">${esc(D.jp)}</span>
+      <div><span class="shop-kind k-denim">Denim district</span>${D.rating ? ` ★ ${esc(D.rating)} (${esc(D.reviews)} reviews)` : ""}</div>
+      <div>${esc(D.note)}</div><div class="shop-kap">${esc(D.tips)}</div>
+      <table class="denim-shops">${D.shops.map((x) => `<tr><td><a href="${esc(x.gmaps)}" target="_blank" rel="noopener">${esc(x.name)}</a>${x.rating ? ` <span class="muted">★ ${esc(x.rating)}</span>` : ""}</td><td>${esc(x.hours || "")}</td></tr>`).join("")}</table>
+      <div class="shop-links"><a href="${esc(D.gmaps)}" target="_blank" rel="noopener">Google Maps</a></div></div>`;
+    L.polygon(D.poly, { pane: "routes", color: "#1d4ed8", weight: 2, dashArray: "5 4", fillColor: "#3b82f6", fillOpacity: 0.16 })
+      .bindPopup(denimPop, { maxWidth: 360 }).addTo(denimLayer);
+    L.marker(D.label, { pane: "trip", keyboard: false, icon: L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0],
+      html: `<div class="denim-label">Kojima Jeans Street<small>denim district</small></div>` }) })
+      .bindPopup(denimPop, { maxWidth: 360 }).addTo(denimLayer);
+    for (const x of D.shops) L.circleMarker([x.lat, x.lng], { pane: "trip", radius: 4, color: "#fff", weight: 1.5, fillColor: "#1d4ed8", fillOpacity: 1 })
+      .bindTooltip(`${esc(x.name)}${x.hours ? ` · ${esc(x.hours)}` : ""}`, { direction: "top" }).bindPopup(denimPop, { maxWidth: 360 }).addTo(denimLayer);
+  }
+  // Shop legend, shown while a shop layer is on.
+  const shopLegend = L.control({ position: "topright" });
+  shopLegend.onAdd = () => Object.assign(L.DomUtil.create("div", "shop-legend"), { innerHTML:
+    '<div class="shop k-kapital kap-store"><span>K</span>Kapital store</div><div class="shop k-vector kap-stock"><span>V</span>Vector group <em>N Kapital</em> = used Kapital listed</div>' +
+    '<div class="shop k-brand kap-likely"><span>B</span>Brand resale, Kapital possible</div><div class="shop k-used"><span>U</span>Vintage / second-hand</div>' +
+    '<div><i class="lg-denim"></i>Kojima Jeans Street</div>' });
+  const syncShopLegend = () => { const on = [kapLayer, shopLayer, denimLayer].some((l) => map.hasLayer(l)); if (on !== !!shopLegend._map) on ? shopLegend.addTo(map) : shopLegend.remove(); };
+  map.on("overlayadd overlayremove", syncShopLegend);
+  syncShopLegend();
   // Zoomed out, stations shrink to their K badge so the names do not pile up.
-  const syncStnLabels = () => { map.getContainer().classList.toggle("map-far", map.getZoom() < 13); map.getContainer().classList.toggle("map-very-far", map.getZoom() < 11); };
+  const syncStnLabels = () => { const z = map.getZoom(), c = map.getContainer().classList;
+    c.toggle("map-mid", z < 14); c.toggle("map-far", z < 13); c.toggle("map-very-far", z < 11); };
   map.on("zoomend", syncStnLabels);
   syncStnLabels();
   const rings = L.layerGroup().addTo(map);
@@ -816,6 +854,9 @@
     if (!map.hasLayer(stations)) parts.push("stations=0");
     if (!map.hasLayer(trip)) parts.push("trip=0");
     if (!map.hasLayer(naoLayer)) parts.push("nao=0");
+    if (!map.hasLayer(kapLayer)) parts.push("kap=0");
+    if (!map.hasLayer(shopLayer)) parts.push("shops=0");
+    if (!map.hasLayer(denimLayer)) parts.push("denim=0");
     if (tab !== "plan") parts.push(`tab=${tab}`);
     if (baseKey !== DEFAULT_BASE) parts.push(`base=${baseKey}`);
     return parts.join("&");
@@ -860,6 +901,8 @@
     if ((P.get("trip") === "0") === map.hasLayer(trip)) map.hasLayer(trip) ? map.removeLayer(trip) : map.addLayer(trip);
     setTab(P.get("tab") === "stays" ? "stays" : "plan");
     if ((P.get("nao") === "0") === map.hasLayer(naoLayer)) map.hasLayer(naoLayer) ? map.removeLayer(naoLayer) : map.addLayer(naoLayer);
+    for (const [k, l] of [["kap", kapLayer], ["shops", shopLayer], ["denim", denimLayer]]) if ((P.get(k) === "0") === map.hasLayer(l)) map.hasLayer(l) ? map.removeLayer(l) : map.addLayer(l);
+    syncShopLegend();
     const r = [...DATA, ...NAO].find((x) => x.id === P.get("r") && x.lat != null);
     activeId = r ? r.id : null;
     apply();
