@@ -138,13 +138,20 @@
   const UNO = window.UNO || [];
   const unoLayer = L.layerGroup();
   if (UNO.length) unoLayer.addTo(map);
+  // Hot-spring stays (onsen.js, Jalan, checked 24 Dec) within 4 km of Okayama and Kojima stations, Sun 27 -> Wed 30 Dec.
+  // While it is on, it replaces the older pins of the same stays.
+  const ONSEN = window.ONSEN || { centres: [], stays: [] };
+  const onsenLayer = L.layerGroup();
+  if (ONSEN.stays.length) onsenLayer.addTo(map);
+  const ONSEN_IDS = new Set(ONSEN.stays.map((x) => x.id));
   const naoLayer = L.markerClusterGroup({ maxClusterRadius: 34, showCoverageOnHover: false, spiderfyOnMaxZoom: true, disableClusteringAtZoom: 16,
     iconCreateFunction: (c) => L.divIcon({ className: "cl-wrap", iconSize: [36, 36],
       html: ((f) => `<div class="cl nao-cl${f ? "" : " none"}"><b>${c.getChildCount()}</b><span>${f ? f + " free" : "full"}</span></div>`)(c.getAllChildMarkers().filter((m) => naoAvail(m.nao) === "yes").length) }) }).addTo(map);
   L.control.layers(Object.fromEntries(BASES.map(([k, label]) => [label, baseTokens[k]])),
     { '<span class="lg-trip"></span>Route &amp; sights': trip, '<span class="lg-stn"></span>Stations &amp; ports': stations,
       '<span class="lg-nao"></span>Naoshima on other booking sites (28–29 Dec)': naoLayer,
-      ...(UNO.length ? { '<span class="lg-uno"></span>Stays by Uno port: Tue 29 &amp; Mon 28–Tue 29 (23 Dec)': unoLayer } : {}),
+      ...(UNO.length ? { '<span class="lg-uno"></span>Stays by Uno port: Tue 29 &amp; Mon 28–Wed 30 (23 Dec)': unoLayer } : {}),
+      ...(ONSEN.stays.length ? { '<span class="lg-onsen"></span>Hot springs near Okayama &amp; Kojima stations: Sun 27–Wed 30 (24 Dec)': onsenLayer } : {}),
       '<span class="lg-kap"></span>Kapital stores &amp; shops with used Kapital': kapLayer,
       '<span class="lg-shop"></span>Other second-hand &amp; vintage clothing': shopLayer,
       '<span class="lg-denim"></span>Kojima Jeans Street (denim district)': denimLayer },
@@ -389,6 +396,26 @@
       <div class="muted">Totals per room incl. tax, checked 23 Dec. Booking.com and Trip.com prices converted from CNY (¥24.08), Google's from EUR (¥172.98). Full = no room offered on that site.</div></div>`, { maxWidth: 380 });
     unoLayer.addLayer(m);
   }
+  // Hot-spring stays: pin = cheapest 3-night total on Jalan; amber = hot spring, slate = large bath without hot-spring water.
+  for (const c of ONSEN.centres) {
+    L.circle([c.lat, c.lng], { radius: 4000, pane: "trip", color: "#c2410c", weight: 1.5, opacity: 0.7, dashArray: "6 6", fill: false, interactive: false }).addTo(onsenLayer);
+  }
+  for (const o of ONSEN.stays) {
+    const tag = o.split ? "2 bookings" : "3 nights";
+    const icon = L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0],
+      html: `<div class="onsen ${o.spring ? "o-spring" : "o-bath"}">${o.spring ? "♨ " : ""}${esc(yenK(o.total))}<i>${tag}</i></div>` });
+    const m = L.marker([o.lat, o.lng], { icon, pane: "trip", keyboard: false, riseOnHover: true, zIndexOffset: o.spring ? 700 : 500 });
+    m.bindTooltip(`${esc(o.name)} · ${o.spring ? "hot spring" : "large bath, not a hot spring"} · 27–30 Dec ${yen(o.total)}`, { direction: "top", offset: [0, -10] });
+    const rows = o.plans.map((p) => `<tr><td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.label)}</a>${p.room ? `<br><span class="muted">${esc(p.room)}</span>` : ""}${p.note ? `<br><span class="muted">${esc(p.note)}</span>` : ""}</td><td>${yen(p.total)}</td></tr>`).join("");
+    m.bindPopup(`<div class="shop-pop uno-pop"><b>${esc(o.name)}</b> <span class="muted">${esc(o.nameJp)}</span>
+      <div><span class="shop-kind">${esc(o.kind)}</span> ${o.km} km from ${esc(o.centre)}${o.rating ? ` · ★ ${esc(o.rating)}${o.reviews ? ` (${esc(o.reviews)})` : ""} on Jalan` : ""}</div>
+      <div>${o.spring ? "♨ " : ""}${esc(o.bath)}</div>
+      <table class="uno-tab"><tr><th>Sun 27 – Wed 30 Dec, 2 adults, 1 room</th><th>Total</th></tr>${rows}
+      ${o.split ? `<tr><td><b>Both bookings</b> <span class="muted">(change rooms on the 29th)</span></td><td><b>${yen(o.total)}</b></td></tr>` : ""}</table>
+      <div class="shop-links"><a href="${esc(o.url)}" target="_blank" rel="noopener">Jalan page</a> · ${esc(o.address)}</div>
+      <div class="muted">Jalan totals incl. tax, checked 24 Dec. "Hot spring" is Jalan's 温泉 field.</div></div>`, { maxWidth: 390 });
+    onsenLayer.addLayer(m);
+  }
   // Shop legend, shown while a shop layer is on.
   const shopLegend = L.control({ position: "topright" });
   shopLegend.onAdd = () => Object.assign(L.DomUtil.create("div", "shop-legend"), { innerHTML:
@@ -486,6 +513,7 @@
       const r = m.stay;
       if (r.byNao) continue;
       if (r.area === "Uno port" && UNO.length && map.hasLayer(unoLayer)) continue;
+      if (ONSEN_IDS.has(r.id) && map.hasLayer(onsenLayer)) continue;
       const q = passes(r) ? qualifyingPlans(r) : [];
       m.options.price = q.length ? q[0].price : null;
       if (q.length) { m.setIcon(pinIcon(r, q[0].price)); visible.push(m); n++; }
@@ -862,7 +890,7 @@
   }
   let timer = 0;
   const onChange = () => { readControls(); clearTimeout(timer); timer = setTimeout(() => { apply(); scheduleHash(); }, 16); };
-  map.on("overlayadd overlayremove", (e) => { if (e.layer === stations || e.layer === naoLayer) { drawRings(); renderLegend(); } if (e.layer === unoLayer) apply(); scheduleHash(); });
+  map.on("overlayadd overlayremove", (e) => { if (e.layer === stations || e.layer === naoLayer) { drawRings(); renderLegend(); } if (e.layer === unoLayer || e.layer === onsenLayer) apply(); scheduleHash(); });
 
   // Shareable URL state: #map=<zoom>/<lat>/<lng>&r=<yadNo>&photo=<index> plus any non-default filters.
   let hashTimer = 0, lastHash = null;
@@ -890,6 +918,7 @@
     if (!map.hasLayer(shopLayer)) parts.push("shops=0");
     if (!map.hasLayer(denimLayer)) parts.push("denim=0");
     if (UNO.length && !map.hasLayer(unoLayer)) parts.push("uno=0");
+    if (ONSEN.stays.length && !map.hasLayer(onsenLayer)) parts.push("onsen=0");
     if (tab !== "plan") parts.push(`tab=${tab}`);
     if (baseKey !== DEFAULT_BASE) parts.push(`base=${baseKey}`);
     return parts.join("&");
@@ -934,7 +963,7 @@
     if ((P.get("trip") === "0") === map.hasLayer(trip)) map.hasLayer(trip) ? map.removeLayer(trip) : map.addLayer(trip);
     setTab(P.get("tab") === "stays" ? "stays" : "plan");
     if ((P.get("nao") === "0") === map.hasLayer(naoLayer)) map.hasLayer(naoLayer) ? map.removeLayer(naoLayer) : map.addLayer(naoLayer);
-    for (const [k, l] of [["kap", kapLayer], ["shops", shopLayer], ["denim", denimLayer], ...(UNO.length ? [["uno", unoLayer]] : [])]) if ((P.get(k) === "0") === map.hasLayer(l)) map.hasLayer(l) ? map.removeLayer(l) : map.addLayer(l);
+    for (const [k, l] of [["kap", kapLayer], ["shops", shopLayer], ["denim", denimLayer], ...(UNO.length ? [["uno", unoLayer]] : []), ...(ONSEN.stays.length ? [["onsen", onsenLayer]] : [])]) if ((P.get(k) === "0") === map.hasLayer(l)) map.hasLayer(l) ? map.removeLayer(l) : map.addLayer(l);
     syncShopLegend();
     const r = [...DATA, ...NAO].find((x) => x.id === P.get("r") && x.lat != null);
     activeId = r ? r.id : null;

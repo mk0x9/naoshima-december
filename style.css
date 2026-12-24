@@ -317,3 +317,12 @@ body.lb-open { overflow: hidden; }
 .uno-tab { border-collapse: collapse; margin: 6px 0 4px; font-size: 12px; width: 100%; }
 .uno-tab th { text-align: left; font-weight: 600; color: #475569; font-size: 11px; border-bottom: 1px solid #e2e8f0; padding: 2px 6px 2px 0; vertical-align: bottom; }
 .uno-tab td { padding: 3px 6px 3px 0; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+
+/* Hot springs near Okayama & Kojima stations (onsen.js, 24 Dec): amber = hot spring, slate = large bath without hot-spring water. */
+.lg-onsen { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #c2410c; margin-right: 4px; vertical-align: -1px; }
+.onsen { position: absolute; left: 0; bottom: 0; transform: translate(-50%, -50%); white-space: nowrap; padding: 1px 6px; border-radius: 999px;
+  background: #c2410c; color: #fff; font: 600 11.5px/1.5 system-ui, sans-serif; box-shadow: 0 1px 3px rgba(0,0,0,.35); border: 1.5px solid #fff; cursor: pointer; }
+.onsen i { font-style: normal; font-weight: 600; font-size: 10px; margin-left: 4px; padding: 0 4px; border-radius: 999px; background: rgba(255,255,255,.25); }
+.onsen.o-bath { background: #475569; font-size: 10.5px; }
+.onsen:hover { z-index: 1000; transform: translate(-50%, -50%) scale(1.12); }
+.map-far .onsen.o-bath { display: none; }
