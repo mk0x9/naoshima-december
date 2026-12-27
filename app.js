@@ -365,6 +365,7 @@
     return `<div class="inv-pop inv-${esc(o.inv)}"><b>Online stock:</b> ${esc(INV_LABEL[o.inv])}. ${esc(o.txt)}${links ? `<div>${links}</div>` : ""}</div>`;
   };
   const shopPins = [];
+  let openShop = null;
   const shopIcon = (s) => {
     const [glyph] = SHOP_KIND[s.kind] || ["U"];
     const badge = s.kap === "stock" ? `<em>${s.kapN} Kapital</em>` : "";
@@ -387,6 +388,7 @@
       ${s.addr ? `<div class="muted">${esc(s.addr)}${s.tel ? ` · ${esc(s.tel)}` : ""}</div>` : ""}
       <div class="shop-links">${s.gmaps ? `<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google Maps</a>` : ""}${(s.posts || []).map((u, i) => ` · <a href="${esc(u)}" target="_blank" rel="noopener">rednote ${i + 1}</a>`).join("")}${s.web ? ` · <a href="${esc(s.web)}" target="_blank" rel="noopener">Website</a>` : ""}</div>
       <div class="muted">Hours from Google Maps' table for this week, read 28 Dec (JST), checked against shops' own pages; "?" = sources disagree.</div></div>`, { maxWidth: 340 });
+    m.on("popupopen", () => { openShop = s.id; scheduleHash(); }).on("popupclose", () => { if (openShop === s.id) { openShop = null; scheduleHash(); } });
     shopPins.push({ m, s });
     (s.kap ? kapLayer : shopLayer).addLayer(m);
   }
@@ -985,6 +987,7 @@
     if (!map.hasLayer(shopLayer)) parts.push("shops=0");
     if (!map.hasLayer(denimLayer)) parts.push("denim=0");
     if (hourDay !== hourDayDefault) parts.push(`hday=${hourDay}`);
+    if (openShop) parts.push(`shop=${encodeURIComponent(openShop)}`);
     if (UNO.length && !map.hasLayer(unoLayer)) parts.push("uno=0");
     if (ONSEN.stays.length && !map.hasLayer(onsenLayer)) parts.push("onsen=0");
     if (tab !== "plan") parts.push(`tab=${tab}`);
@@ -1037,12 +1040,30 @@
     const r = [...DATA, ...NAO].find((x) => x.id === P.get("r") && x.lat != null);
     activeId = r ? r.id : null;
     apply();
-    const v = (P.get("map") || "").split("/").map(Number);
-    if (v.length === 3 && v.every(Number.isFinite)) map.setView([v[1], v[2]], v[0], { animate: false });
+    const v = (P.get("map") || "").split("/").map(Number), hasView = v.length === 3 && v.every(Number.isFinite);
+    // #shop=<id> (from the shop spreadsheet / item list): centre on that shop and open its popup.
+    const sp = P.get("shop") && (shopPins.find((p) => p.s.id === P.get("shop")) || denimPins.find((p) => "den-" + p.i === P.get("shop")));
+    if (hasView) map.setView([v[1], v[2]], v[0], { animate: false });
+    else if (sp) map.setView(sp.m.getLatLng(), 17, { animate: false });
     else if (initial && located.length) map.fitBounds(L.latLngBounds(located.map((x) => [x.lat, x.lng])).pad(0.05), fitOpts());
     if (r) openPanel(r, true); else if (!panel.hidden) closePanel(true);
     const ph = parseInt(P.get("photo"), 10);
     if (r && Number.isInteger(ph)) openLightbox(r, null, ph); else if (!lb.hidden) closeLightbox();
+    if (sp && !(sp.m.isPopupOpen && sp.m.isPopupOpen())) {
+      const layer = sp.s ? (sp.s.kap ? kapLayer : shopLayer) : denimLayer;
+      if (!map.hasLayer(layer)) { map.addLayer(layer); syncShopLegend(); }
+      if (window.innerWidth < 640 && !$("filters").classList.contains("collapsed")) { $("filters").classList.add("collapsed"); $("filters-toggle").textContent = "+"; }
+      setTimeout(() => {
+        sp.m.openPopup();
+        // popups can be taller than a phone screen: once auto-pan is done, keep the popup's top clear of the title box
+        setTimeout(() => {
+          const el = sp.m.getPopup() && sp.m.getPopup().getElement(); if (!el || window.innerWidth >= 700) return; // wide screens: the panel is a sidebar
+          const top0 = map.getContainer().getBoundingClientRect().top;
+          const top = el.getBoundingClientRect().top - top0, want = $("filters").getBoundingClientRect().bottom - top0 + 8;
+          if (top < want) map.panBy([0, top - want], { animate: false });
+        }, 450);
+      }, 60);
+    }
     writeHash(false);
   }
   async function copyLink(btn) {
