@@ -18,10 +18,14 @@ Trip map: Haneda → Okayama by Shinkansen, a day in Okayama, then one night on 
   - **Amber ring and "N Kapital":** branches with used Kapital listed on Vector Park, Vector's online shop. Each item code starts with the branch number from Vector's store site, which is how items are matched to branches. On 23 Dec Fukuuro Aoe had 14, Vector Oimatsu 7, Vector Ōmoto 5, Higashi-Okayama 4, Collect 3, Banzanchō 2, and Nakashō and Refine Okayama 1 each. Stock is shared with the online shop, so call ahead.
   - **B:** other brand resale shops where Kapital is possible but unconfirmed: Refine, collect, REALCLOTHES, 2nd STREET and Jumble Store. 2nd STREET's online stock refused access, so its branches are unchecked.
 - **Other second-hand & vintage clothing** (U): 36 mostly American-vintage shops found through rednote (小红书) posts and Google Maps. No shop's Google reviews mention Kapital.
+- **Shop opening hours and online stock** (28 Dec): every shop pin, including the Kojima Jeans Street shops when zoomed in, shows its hours for the chosen day: Mon 28, Tue 29 or Wed 30 (switch in the legend, or bottom right on phones). The hours come from Google Maps' table for this week, which includes year-end changes, read on 28 Dec (JST), and were checked against Vector's store pages and the shops' Instagram bios. "?" marks days where those sources disagree, and each popup lists Mon 28 – Thu 31 with the usual hours wherever this week differs. Tags on the pins:
+  - **stock:** this branch's stock is listed online. All Vector branches and Refine Okayama: on Vector Park, an item code starting with the branch number belongs to that branch, so searching the code lists the branch's stock.
+  - **e-shop:** the shop has its own online store (18 single-location vintage shops).
+  - The popup also says when a shop has only a chain-wide online store (Kapital, Top of the Hill, Rushout), posts only on Instagram, or has nothing online. 2nd STREET's online store and app have been offline since 21 Dec 2026, after a break-in to its systems.
 - **Kojima Jeans Street** (denim district): the area around its shops, plus each shop's regular Google hours for 27–29 Dec.
 - Shop locations, ratings and review summaries come from Google Maps. Opening times are regular hours as listed on 23 Dec; year-end hours may differ.
 - Shinkansen and Uno Line routes are drawn station to station, so they are approximate.
 
-Files: `index.html`, `app.js` and `style.css` make up the static [Leaflet](https://leafletjs.com) page. `trip.js` holds the plan, routes and sights, `stays.js` the generated stay data, `uno.js` the Uno port stays, `onsen.js` the hot-spring stays and `shops.js` the shops layer.
+Files: `index.html`, `app.js` and `style.css` make up the static [Leaflet](https://leafletjs.com) page. `trip.js` holds the plan, routes and sights, `stays.js` the generated stay data, `uno.js` the Uno port stays, `onsen.js` the hot-spring stays, `shops.js` the shops layer and `shophours.js` the shops' hours and online stock.
 
 Map data © OpenStreetMap contributors. Photos and listing text © their owners on jalan.net, Rakuten Travel, Trip.com and Booking.com.

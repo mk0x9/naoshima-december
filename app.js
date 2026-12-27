@@ -333,42 +333,97 @@
   }
   // K = Kapital store, V = Vector group, B = other brand resale, U = vintage / second-hand.
   // An amber ring and count mark shops with used Kapital listed online (Vector Park, 23 Dec).
+  // Each pin shows that day's opening hours (shophours.js, read 28 Dec) and a tag when the shop's stock can be browsed online.
   const SHOP_KIND = { kapital: ["K", "Kapital store"], vector: ["V", "Vector group · brand resale"], brand: ["B", "Brand resale (buy & sell)"], used: ["U", "Second-hand / vintage"] };
   const KAP_TAG = { store: "Kapital", stock: "Used Kapital in stock", likely: "Used Kapital possible" };
   const yenFmt = (n) => "¥" + n.toLocaleString("en-US");
-  for (const s of window.SHOPS || []) {
-    const [glyph, label] = SHOP_KIND[s.kind] || ["U", "Shop"];
+  const SH = window.SHOP_HOURS || {};
+  const HOUR_DAYS = [["28", "Mon 28"], ["29", "Tue 29"], ["30", "Wed 30"], ["31", "Thu 31"]];
+  const PIN_DAYS = HOUR_DAYS.slice(0, 3);
+  const INV_TAG = { stock: ["stock", "This branch's stock is listed online"], shop: ["e-shop", "Own online store"] };
+  const INV_LABEL = { stock: "Branch stock online", shop: "Own online store", web: "Chain online store, not this shop's stock", down: "Online store offline now", ig: "Social posts only", none: "Nothing online" };
+  const hourDayDefault = (() => {
+    const t = new Date(Date.now() + 9 * 3600e3), mo = t.getUTCMonth() + 1, d = t.getUTCDate();
+    return mo === 12 && d >= 28 && d <= 30 ? String(d) : mo === 12 && d === 31 ? "30" : mo === 1 ? "30" : "28";
+  })();
+  let hourDay = hourDayDefault;
+  const shortT = (t) => (t.endsWith(":00") ? String(+t.slice(0, 2)) : `${+t.slice(0, 2)}:${t.slice(3)}`);
+  const shortH = (v) => (v == null ? "hours?" : v === "closed" ? "closed" : v.split(", ").map((r) => r.split("–").map(shortT).join("–")).join(", "));
+  const hoursFor = (id, day) => { const o = SH[id]; if (!o) return null; const v = o.h[day]; return { v, txt: shortH(v) + (o.doubt && o.doubt.includes(day) ? "?" : ""), shut: v === "closed" }; };
+  const dayLabel = (d) => (HOUR_DAYS.find(([k]) => k === d) || [d, d])[1];
+  const hoursTable = (id) => {
+    const o = SH[id]; if (!o) return "";
+    const cells = HOUR_DAYS.map(([d]) => {
+      const v = o.h[d], u = o.usual && o.usual[d];
+      return `<td class="${d === hourDay ? "cur" : ""}${v === "closed" ? " shut" : ""}">${v == null ? "?" : v === "closed" ? "Closed" : esc(v)}${o.doubt && o.doubt.includes(d) ? " ?" : ""}${u ? `<br><span class="muted">usually ${u === "closed" ? "closed" : esc(u)}</span>` : ""}</td>`;
+    }).join("");
+    return `<table class="hrs-tab"><tr>${HOUR_DAYS.map(([d, l]) => `<th class="${d === hourDay ? "cur" : ""}">${l}</th>`).join("")}</tr><tr>${cells}</tr></table>${o.note ? `<div class="muted">${esc(o.note)}</div>` : ""}`;
+  };
+  const invBlock = (id) => {
+    const o = SH[id]; if (!o || !o.inv) return "";
+    const links = (o.links || []).map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(" · ");
+    return `<div class="inv-pop inv-${esc(o.inv)}"><b>Online stock:</b> ${esc(INV_LABEL[o.inv])}. ${esc(o.txt)}${links ? `<div>${links}</div>` : ""}</div>`;
+  };
+  const shopPins = [];
+  const shopIcon = (s) => {
+    const [glyph] = SHOP_KIND[s.kind] || ["U"];
     const badge = s.kap === "stock" ? `<em>${s.kapN} Kapital</em>` : "";
-    const icon = L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0],
-      html: `<div class="shop k-${esc(s.kind)}${s.kap ? ` kap-${esc(s.kap)}` : ""}"><span>${glyph}</span><b>${esc(s.name)}</b>${badge}</div>` });
-    const m = L.marker([s.lat, s.lng], { icon, pane: "trip", keyboard: false, zIndexOffset: s.kind === "kapital" ? 1000 : s.kap === "stock" ? 500 : s.kap ? 200 : 0 });
-    m.bindTooltip(`${esc(s.name)} · ${esc(label)}${s.kap ? ` · ${esc(KAP_TAG[s.kap])}` : ""}`, { direction: "top", offset: [0, -8] });
+    const h = hoursFor(s.id, hourDay), o = SH[s.id] || {}, tag = INV_TAG[o.inv];
+    const hrs = h ? `<small class="hrs${h.shut ? " shut" : ""}">${esc(h.txt)}</small>` : "";
+    return L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0],
+      html: `<div class="shop k-${esc(s.kind)}${s.kap ? ` kap-${esc(s.kap)}` : ""}${h && h.shut ? " is-shut" : ""}"><span>${glyph}</span><b>${esc(s.name)}</b>${hrs}${tag ? `<i class="inv inv-${esc(o.inv)}" title="${esc(tag[1])}">${tag[0]}</i>` : ""}${badge}</div>` });
+  };
+  for (const s of window.SHOPS || []) {
+    const [, label] = SHOP_KIND[s.kind] || ["U", "Shop"];
+    const m = L.marker([s.lat, s.lng], { icon: shopIcon(s), pane: "trip", keyboard: false, zIndexOffset: s.kind === "kapital" ? 1000 : s.kap === "stock" ? 500 : s.kap ? 200 : 0 });
+    m.bindTooltip(() => { const h = hoursFor(s.id, hourDay); return `${esc(s.name)} · ${esc(label)}${s.kap ? ` · ${esc(KAP_TAG[s.kap])}` : ""}${h ? ` · ${dayLabel(hourDay)}: ${esc(h.txt)}` : ""}`; }, { direction: "top", offset: [0, -8] });
     const items = (s.kapItems || []).map((it) => `<li><a href="${esc(it.u)}" target="_blank" rel="noopener">${esc(yenFmt(it.p))} · ${esc(it.t)}</a></li>`).join("");
-    m.bindPopup(`<div class="shop-pop"><b>${esc(s.name)}</b>${s.jp && s.jp !== s.name ? ` <span class="muted">${esc(s.jp)}</span>` : ""}
+    m.bindPopup(() => `<div class="shop-pop"><b>${esc(s.name)}</b>${s.jp && s.jp !== s.name ? ` <span class="muted">${esc(s.jp)}</span>` : ""}
       <div><span class="shop-kind k-${esc(s.kind)}">${esc(label)}</span>${s.kap ? ` <span class="shop-kind kap-${esc(s.kap)}">${esc(KAP_TAG[s.kap])}</span>` : ""}${s.rating ? ` ★ ${esc(s.rating)}${s.reviews ? ` (${esc(s.reviews)} reviews)` : ""}` : ""}</div>
+      ${SH[s.id] ? hoursTable(s.id) : s.hours ? `<div><b>Hours:</b> ${esc(s.hours)}</div>` : ""}
+      ${invBlock(s.id)}
       ${s.kapital ? `<div class="shop-kap"><b>Kapital:</b> ${esc(s.kapital)}${items ? `<ul>${items}</ul><div class="muted">Listed on Vector Park, Vector's online shop. The branch comes from the item code, which starts with the branch number on Vector's store site. Items sell online and in store at once, so call the shop before going.</div>` : ""}</div>` : ""}
       ${s.note ? `<div>${esc(s.note)}</div>` : ""}
-      ${s.hours ? `<div><b>Hours:</b> ${esc(s.hours)}</div>` : ""}
       ${s.addr ? `<div class="muted">${esc(s.addr)}${s.tel ? ` · ${esc(s.tel)}` : ""}</div>` : ""}
-      <div class="shop-links">${s.gmaps ? `<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google Maps</a>` : ""}${(s.posts || []).map((u, i) => ` · <a href="${esc(u)}" target="_blank" rel="noopener">rednote ${i + 1}</a>`).join("")}${s.web ? ` · <a href="${esc(s.web)}" target="_blank" rel="noopener">Website</a>` : ""}</div></div>`, { maxWidth: 320 });
+      <div class="shop-links">${s.gmaps ? `<a href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google Maps</a>` : ""}${(s.posts || []).map((u, i) => ` · <a href="${esc(u)}" target="_blank" rel="noopener">rednote ${i + 1}</a>`).join("")}${s.web ? ` · <a href="${esc(s.web)}" target="_blank" rel="noopener">Website</a>` : ""}</div>
+      <div class="muted">Hours from Google Maps' table for this week, read 28 Dec (JST), checked against shops' own pages; "?" = sources disagree.</div></div>`, { maxWidth: 340 });
+    shopPins.push({ m, s });
     (s.kap ? kapLayer : shopLayer).addLayer(m);
   }
-  // Kojima Jeans Street: the area around its shops, a label, and a dot per shop.
+  // Kojima Jeans Street: the area around its shops, a label, and a pin per shop (name and hours when zoomed in).
   const DEN = window.DENIM;
+  const denimPins = [];
   if (DEN) {
     const D = DEN;
-    const denimPop = `<div class="shop-pop"><b>${esc(D.name)}</b> <span class="muted">${esc(D.jp)}</span>
+    const denimPop = () => `<div class="shop-pop"><b>${esc(D.name)}</b> <span class="muted">${esc(D.jp)}</span>
       <div><span class="shop-kind k-denim">Denim district</span>${D.rating ? ` ★ ${esc(D.rating)} (${esc(D.reviews)} reviews)` : ""}</div>
       <div>${esc(D.note)}</div><div class="shop-kap">${esc(D.tips)}</div>
-      <table class="denim-shops">${D.shops.map((x) => `<tr><td><a href="${esc(x.gmaps)}" target="_blank" rel="noopener">${esc(x.name)}</a>${x.rating ? ` <span class="muted">★ ${esc(x.rating)}</span>` : ""}</td><td>${esc(x.hours || "")}</td></tr>`).join("")}</table>
+      <table class="denim-shops"><tr><th></th>${PIN_DAYS.map(([d, l]) => `<th class="${d === hourDay ? "cur" : ""}">${l}</th>`).join("")}</tr>${D.shops.map((x, i) => `<tr><td><a href="${esc(x.gmaps)}" target="_blank" rel="noopener">${esc(x.name)}</a>${x.rating ? ` <span class="muted">★ ${esc(x.rating)}</span>` : ""}</td>${PIN_DAYS.map(([d]) => { const h = hoursFor("den-" + i, d); return `<td class="${d === hourDay ? "cur" : ""}${h && h.shut ? " shut" : ""}">${h ? esc(h.txt) : esc(x.hours || "")}</td>`; }).join("")}</tr>`).join("")}</table>
+      <div class="muted">Hours from Google Maps' table for this week, read 28 Dec (JST).</div>
       <div class="shop-links"><a href="${esc(D.gmaps)}" target="_blank" rel="noopener">Google Maps</a></div></div>`;
     L.polygon(D.poly, { pane: "routes", color: "#1d4ed8", weight: 2, dashArray: "5 4", fillColor: "#3b82f6", fillOpacity: 0.16 })
-      .bindPopup(denimPop, { maxWidth: 360 }).addTo(denimLayer);
+      .bindPopup(denimPop, { maxWidth: 380 }).addTo(denimLayer);
     L.marker(D.label, { pane: "trip", keyboard: false, icon: L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0],
       html: `<div class="denim-label">Kojima Jeans Street<small>denim district</small></div>` }) })
-      .bindPopup(denimPop, { maxWidth: 360 }).addTo(denimLayer);
-    for (const x of D.shops) L.circleMarker([x.lat, x.lng], { pane: "trip", radius: 4, color: "#fff", weight: 1.5, fillColor: "#1d4ed8", fillOpacity: 1 })
-      .bindTooltip(`${esc(x.name)}${x.hours ? ` · ${esc(x.hours)}` : ""}`, { direction: "top" }).bindPopup(denimPop, { maxWidth: 360 }).addTo(denimLayer);
+      .bindPopup(denimPop, { maxWidth: 380 }).addTo(denimLayer);
+    const denimIcon = (x, i) => { const h = hoursFor("den-" + i, hourDay);
+      return L.divIcon({ className: "pin-wrap", iconSize: [0, 0], iconAnchor: [0, 0],
+        html: `<div class="dshop${h && h.shut ? " is-shut" : ""}${x.name === "BLUE SAKURA" ? " flip" : ""}"><i></i><b>${esc(x.name)}</b>${h ? `<small class="hrs${h.shut ? " shut" : ""}">${esc(h.txt)}</small>` : ""}</div>` }); };
+    D.shops.forEach((x, i) => {
+      const m = L.marker([x.lat, x.lng], { icon: denimIcon(x, i), pane: "trip", keyboard: false })
+        .bindTooltip(() => { const h = hoursFor("den-" + i, hourDay); return `${esc(x.name)}${h ? ` · ${dayLabel(hourDay)}: ${esc(h.txt)}` : ""}`; }, { direction: "top" })
+        .bindPopup(denimPop, { maxWidth: 380 }).addTo(denimLayer);
+      denimPins.push({ m, x, i, icon: denimIcon });
+    });
+  }
+  // Switch the day whose hours the pins show.
+  function setHourDay(d, fromHash) {
+    if (!PIN_DAYS.some(([k]) => k === d)) d = hourDayDefault;
+    hourDay = d;
+    for (const { m, s } of shopPins) m.setIcon(shopIcon(s));
+    for (const p of denimPins) p.m.setIcon(p.icon(p.x, p.i));
+    document.querySelectorAll(".hday button").forEach((b) => b.classList.toggle("on", b.dataset.day === d));
+    if (!fromHash) scheduleHash();
   }
   // Uno port stays: pin = Tue 29 price (cheapest site); a check mark when Mon 28 -> Wed 30 also has a room.
   const UNO_ST = { free: "Room", full: "Full", ask: "Ask" };
@@ -421,13 +476,25 @@
   shopLegend.onAdd = () => Object.assign(L.DomUtil.create("div", "shop-legend"), { innerHTML:
     '<div class="shop k-kapital kap-store"><span>K</span>Kapital store</div><div class="shop k-vector kap-stock"><span>V</span>Vector group <em>N Kapital</em> = used Kapital listed</div>' +
     '<div class="shop k-brand kap-likely"><span>B</span>Brand resale, Kapital possible</div><div class="shop k-used"><span>U</span>Vintage / second-hand</div>' +
-    '<div><i class="lg-denim"></i>Kojima Jeans Street</div>' });
-  const syncShopLegend = () => { const on = [kapLayer, shopLayer, denimLayer].some((l) => map.hasLayer(l)); if (on !== !!shopLegend._map) on ? shopLegend.addTo(map) : shopLegend.remove(); };
+    '<div><i class="lg-denim"></i>Kojima Jeans Street</div>' +
+    '<div class="lg-sep">Pins show opening hours on:</div><div class="hday">' + PIN_DAYS.map(([d, l]) => `<button type="button" data-day="${d}" class="${d === hourDay ? "on" : ""}">${l}</button>`).join("") + '</div>' +
+    '<div class="lg-row"><small class="hrs">10–19</small> open · <small class="hrs shut">closed</small> · "?" sources disagree</div>' +
+    '<div class="lg-row"><i class="inv inv-stock">stock</i> branch stock listed online · <i class="inv inv-shop">e-shop</i> own online store</div>' });
+  // On phones the legend is hidden, so a small day switch sits bottom right instead.
+  const hdayCtl = L.control({ position: "bottomright" });
+  hdayCtl.onAdd = () => Object.assign(L.DomUtil.create("div", "hday-ctl"), { innerHTML:
+    '<span>Shop hours</span><div class="hday">' + PIN_DAYS.map(([d, l]) => `<button type="button" data-day="${d}">${l}</button>`).join("") + '</div>' });
+  const wireLegend = (ctl) => { const el = ctl.getContainer && ctl.getContainer(); if (!el || el._wired) return; el._wired = true;
+    L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
+    el.addEventListener("click", (e) => { const b = e.target.closest(".hday button"); if (b) setHourDay(b.dataset.day); }); };
+  const syncShopLegend = () => { const on = [kapLayer, shopLayer, denimLayer].some((l) => map.hasLayer(l));
+    for (const ctl of [shopLegend, hdayCtl]) if (on !== !!ctl._map) on ? ctl.addTo(map) : ctl.remove();
+    if (on) { wireLegend(shopLegend); wireLegend(hdayCtl); document.querySelectorAll(".hday button").forEach((b) => b.classList.toggle("on", b.dataset.day === hourDay)); } };
   map.on("overlayadd overlayremove", syncShopLegend);
   syncShopLegend();
   // Zoomed out, stations shrink to their K badge so the names do not pile up.
   const syncStnLabels = () => { const z = map.getZoom(), c = map.getContainer().classList;
-    c.toggle("map-mid", z < 14); c.toggle("map-far", z < 13); c.toggle("map-very-far", z < 11); };
+    c.toggle("map-mid", z < 14); c.toggle("map-far", z < 13); c.toggle("map-very-far", z < 11); c.toggle("map-lt17", z < 17); };
   map.on("zoomend", syncStnLabels);
   syncStnLabels();
   const rings = L.layerGroup().addTo(map);
@@ -917,6 +984,7 @@
     if (!map.hasLayer(kapLayer)) parts.push("kap=0");
     if (!map.hasLayer(shopLayer)) parts.push("shops=0");
     if (!map.hasLayer(denimLayer)) parts.push("denim=0");
+    if (hourDay !== hourDayDefault) parts.push(`hday=${hourDay}`);
     if (UNO.length && !map.hasLayer(unoLayer)) parts.push("uno=0");
     if (ONSEN.stays.length && !map.hasLayer(onsenLayer)) parts.push("onsen=0");
     if (tab !== "plan") parts.push(`tab=${tab}`);
@@ -964,6 +1032,7 @@
     setTab(P.get("tab") === "stays" ? "stays" : "plan");
     if ((P.get("nao") === "0") === map.hasLayer(naoLayer)) map.hasLayer(naoLayer) ? map.removeLayer(naoLayer) : map.addLayer(naoLayer);
     for (const [k, l] of [["kap", kapLayer], ["shops", shopLayer], ["denim", denimLayer], ...(UNO.length ? [["uno", unoLayer]] : []), ...(ONSEN.stays.length ? [["onsen", onsenLayer]] : [])]) if ((P.get(k) === "0") === map.hasLayer(l)) map.hasLayer(l) ? map.removeLayer(l) : map.addLayer(l);
+    if ((P.get("hday") || hourDayDefault) !== hourDay) setHourDay(P.get("hday") || hourDayDefault, true);
     syncShopLegend();
     const r = [...DATA, ...NAO].find((x) => x.id === P.get("r") && x.lat != null);
     activeId = r ? r.id : null;

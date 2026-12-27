@@ -296,11 +296,48 @@ body.lb-open { overflow: hidden; }
 .denim-shops td { padding: 1px 6px 1px 0; vertical-align: top; border-top: 1px solid #e5e7eb; }
 .shop-legend { background: rgba(255, 255, 255, 0.92); border-radius: 6px; padding: 5px 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); font-size: 11px; line-height: 1.2; }
 .shop-legend .shop { position: static; transform: none; display: block; margin: 3px 0; color: #334155; font-size: 11px; font-weight: 500; }
+/* Opening hours on shop pins (shophours.js, 28 Dec) and the online-stock tags */
+.hrs { display: inline-block; font-size: 10px; font-weight: 700; line-height: 13px; color: #065f46; background: rgba(236, 253, 245, 0.95); border: 1px solid #a7f3d0; border-radius: 3px; padding: 0 3px; margin-left: 3px; text-shadow: none; }
+.hrs.shut { color: #b91c1c; background: rgba(254, 242, 242, 0.95); border-color: #fecaca; }
+.inv { display: inline-block; font-style: normal; font-size: 9px; font-weight: 750; line-height: 13px; color: #fff; border-radius: 999px; padding: 0 5px; margin-left: 3px; text-shadow: none; }
+.inv-stock { background: #15803d; }
+.inv-shop { background: #0e7490; }
+.shop.is-shut span { opacity: 0.55; }
+.shop.is-shut b { opacity: 0.6; }
+.map-far .shop .hrs, .map-mid .shop .inv { display: none; }
+.dshop { position: absolute; left: 0; top: 0; transform: translate(-6px, -50%); white-space: nowrap; font-size: 11px; font-weight: 650; color: #1e3a8a; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; cursor: pointer; }
+.dshop i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1d4ed8; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.2); vertical-align: -1px; margin-right: 3px; }
+.dshop.is-shut i { background: #94a3b8; }
+.dshop.flip { transform: translate(calc(-100% + 6px), -50%); display: flex; flex-direction: row-reverse; align-items: center; gap: 3px; }
+.dshop.flip i { margin-right: 0; }
+.dshop.flip .hrs { margin-left: 0; }
+.map-lt17 .dshop b, .map-lt17 .dshop .hrs { display: none; }
+.hrs-tab { border-collapse: collapse; margin-top: 4px; font-size: 11px; }
+.hrs-tab th, .hrs-tab td { padding: 2px 5px; border: 1px solid #e5e7eb; text-align: center; vertical-align: top; }
+.hrs-tab th { font-weight: 650; background: #f8fafc; }
+.hrs-tab .cur, .denim-shops .cur { background: #ecfdf5; }
+.hrs-tab td.shut, .denim-shops td.shut { color: #b91c1c; }
+.denim-shops th { font-weight: 650; text-align: left; padding: 1px 6px 1px 0; }
+.inv-pop { background: #f0fdf4; padding: 3px 6px; border-radius: 4px; }
+.inv-pop.inv-shop { background: #ecfeff; }
+.inv-pop.inv-down { background: #fef2f2; }
+.inv-pop.inv-web, .inv-pop.inv-ig, .inv-pop.inv-none { background: #f1f5f9; }
+.shop-legend .lg-sep { margin-top: 5px; padding-top: 4px; border-top: 1px solid #e2e8f0; font-weight: 650; }
+.shop-legend .lg-row { margin: 3px 0; }
+.shop-legend .lg-row .hrs, .shop-legend .lg-row .inv { margin-left: 0; }
+.hday { display: flex; gap: 3px; margin: 3px 0; }
+.hday button { font: inherit; font-size: 11px; padding: 2px 6px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; color: #334155; cursor: pointer; }
+.hday button.on { background: #065f46; border-color: #065f46; color: #fff; font-weight: 650; }
 .shop-legend .shop span { width: 14px; height: 14px; line-height: 14px; font-size: 9px; }
 .shop-legend .shop.k-kapital span { width: 14px; height: 14px; line-height: 14px; }
 .shop-legend .shop.k-used { opacity: 1; }
 .shop-legend .lg-denim { margin-right: 6px; width: 14px; height: 12px; }
 @media (max-width: 700px) { .shop-legend { display: none; } }
+.hday-ctl { display: none; background: rgba(255, 255, 255, 0.95); border-radius: 6px; padding: 4px 6px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); font-size: 11px; }
+.hday-ctl span { font-weight: 650; color: #334155; }
+.hday-ctl .hday { margin: 2px 0 0; }
+.hday-ctl .hday button { padding: 4px 7px; }
+@media (max-width: 700px) { .hday-ctl { display: block; } }
 
 /* Stays by Uno port (uno.js, 23 Dec): teal = room on Tue 29, "+28" = Mon 28–Wed 30 also free, grey = full, slate = ask. */
 .lg-uno { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #0f766e; margin-right: 4px; vertical-align: -1px; }
